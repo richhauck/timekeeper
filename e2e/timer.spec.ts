@@ -13,7 +13,7 @@ test('first run: create a project, track time with a tag, see the entry', async 
   await page.getByLabel('Code').fill('ACM-101')
   await page.getByLabel('Name').fill('Website redesign')
   await page.getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('region', { name: 'Projects' }).getByText('Website redesign')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Projects' }).getByLabel('Name for Website redesign')).toHaveValue('Website redesign')
 
   await nav(page, 'Timer').click()
   const timer = page.getByRole('region', { name: 'Timer' })

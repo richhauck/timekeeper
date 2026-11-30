@@ -130,3 +130,14 @@ export const MoonIcon = (p: P) => (
     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
   </svg>
 )
+export const ArchiveIcon = (p: P) => (
+  <svg {...base({ size: 16, strokeWidth: 2, ...p })}>
+    <rect x="3" y="4" width="18" height="4" rx="1" />
+    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
+  </svg>
+)
+export const RestoreIcon = (p: P) => (
+  <svg {...base({ size: 16, strokeWidth: 2, ...p })}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
+  </svg>
+)

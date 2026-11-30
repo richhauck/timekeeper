@@ -206,6 +206,33 @@ button:disabled {
   display: inline-block;
 }
 
+.dot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dot-btn .dot {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s ease;
+}
+
+.dot-btn:hover {
+  background: var(--surface-3);
+}
+
+.dot-btn:hover .dot {
+  transform: scale(1.15);
+}
+
 .page {
   flex: 1;
   width: 100%;
@@ -417,10 +444,10 @@ button:disabled {
 .select {
   -webkit-appearance: none;
   appearance: none;
-  padding: 0 32px 0 10px;
+  padding: 0 40px 0 10px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%238a909c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 12px center;
+  background-position: right 16px center;
   background-size: 12px 12px;
 }
 
@@ -481,6 +508,20 @@ button:disabled {
   background: var(--surface);
   outline: 2px solid var(--accent-ring);
   outline-offset: 0;
+}
+
+/* inline selects keep their chevron hidden until hovered or focused */
+.select.inl {
+  padding: 0 28px 0 6px;
+  margin-left: -7px;
+}
+
+.select.inl:hover,
+.select.inl:focus {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%238a909c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
 }
 
 .segmented {
@@ -624,9 +665,43 @@ button:disabled {
   background: var(--surface-2);
 }
 
-.list-row[aria-pressed="true"] {
+.list-row[aria-pressed="true"],
+.list-row[data-selected="true"] {
   background: var(--accent-softer);
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Projects editor: slides in from the right; keeps a fixed inner width so
+   the form doesn't reflow while the column animates open or closed. */
+.edit-panel {
+  flex: 0 0 360px;
+  max-width: 360px;
+  min-width: 0;
+  overflow: hidden;
+  transition: flex-basis 220ms ease, max-width 220ms ease, margin 220ms ease, opacity 180ms ease;
+}
+
+.edit-panel > .card {
+  width: 360px;
+  transition: transform 220ms ease;
+}
+
+.edit-panel[data-open="false"] {
+  flex-basis: 0;
+  max-width: 0;
+  margin-left: -16px;
+  opacity: 0;
+}
+
+.edit-panel[data-open="false"] > .card {
+  transform: translateX(40px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edit-panel,
+  .edit-panel > .card {
+    transition: none;
+  }
 }
 
 .ellipsis {
