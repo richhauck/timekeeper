@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 export const PRESETS: [string, string][] = [
   ['#12877A', 'Teal'],
@@ -61,6 +61,7 @@ interface Props {
 export function ColorPicker({ value, onChange }: Props) {
   const [hsv, setHsv] = useState<HSV>(() => hexToHsv(value))
   const [hexText, setHexText] = useState(value)
+  const hexId = useId()
 
   // Follow outside changes (another project selected) without fighting our own drags.
   useEffect(() => {
@@ -129,11 +130,11 @@ export function ColorPicker({ value, onChange }: Props) {
         </div>
         <div style={{ width: 118, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ height: 50, borderRadius: 8, background: current, border: '1px solid var(--border)' }} />
-          <label className="sr-only" htmlFor="hex-input">
+          <label className="sr-only" htmlFor={hexId}>
             Hex color
           </label>
           <input
-            id="hex-input"
+            id={hexId}
             className="input mono"
             value={hexText}
             maxLength={7}
