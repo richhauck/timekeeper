@@ -12,8 +12,8 @@ export type View = 'timer' | 'reports' | 'projects' | 'settings'
 
 const NAV: { id: View; label: string; Icon: typeof TimerIcon }[] = [
   { id: 'timer', label: 'Timer', Icon: TimerIcon },
-  { id: 'reports', label: 'Reports', Icon: ReportsIcon },
-  { id: 'projects', label: 'Projects', Icon: ProjectsIcon }
+  { id: 'projects', label: 'Projects', Icon: ProjectsIcon },
+  { id: 'reports', label: 'Reports', Icon: ReportsIcon }
 ]
 
 export function App() {

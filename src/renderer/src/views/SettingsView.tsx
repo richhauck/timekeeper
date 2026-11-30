@@ -3,7 +3,7 @@ import { roundForSettings } from '@shared/rounding'
 import { formatHM } from '@shared/time'
 import { ROUNDING_OPTIONS, type AppInfo, type RoundingMode, type Settings, type Theme } from '@shared/types'
 import { errorMessage, useData } from '../data'
-import { InfoIcon } from '../components/Icons'
+import { InfoIcon, MonitorIcon, MoonIcon, SunIcon } from '../components/Icons'
 import { useToast } from '../components/Toast'
 
 const MODES: { id: RoundingMode; label: string; hint: string }[] = [
@@ -14,6 +14,12 @@ const MODES: { id: RoundingMode; label: string; hint: string }[] = [
 
 const incLabel = (n: number) => (n ? `${n} min` : 'Off')
 const indexOfIncrement = (n: number) => Math.max(0, (ROUNDING_OPTIONS as readonly number[]).indexOf(n))
+
+const THEMES: { id: Theme; label: string; Icon: typeof SunIcon }[] = [
+  { id: 'system', label: 'System', Icon: MonitorIcon },
+  { id: 'light', label: 'Light', Icon: SunIcon },
+  { id: 'dark', label: 'Dark', Icon: MoonIcon }
+]
 
 const SECTIONS = [
   { id: 'round-h', label: 'Rounding' },
@@ -236,9 +242,10 @@ export function SettingsView() {
               Theme
             </span>
             <div className="segmented" role="group" aria-labelledby="theme-l" style={{ alignSelf: 'flex-start' }}>
-              {(['system', 'light', 'dark'] as Theme[]).map((t) => (
-                <button key={t} type="button" aria-pressed={settings.theme === t} onClick={() => save({ theme: t })}>
-                  {t[0].toUpperCase() + t.slice(1)}
+              {THEMES.map(({ id, label, Icon }) => (
+                <button key={id} type="button" aria-pressed={settings.theme === id} onClick={() => save({ theme: id })}>
+                  <Icon />
+                  {label}
                 </button>
               ))}
             </div>
