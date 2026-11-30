@@ -13,8 +13,7 @@ export type View = 'timer' | 'reports' | 'projects' | 'settings'
 const NAV: { id: View; label: string; Icon: typeof TimerIcon }[] = [
   { id: 'timer', label: 'Timer', Icon: TimerIcon },
   { id: 'reports', label: 'Reports', Icon: ReportsIcon },
-  { id: 'projects', label: 'Projects', Icon: ProjectsIcon },
-  { id: 'settings', label: 'Settings', Icon: SettingsIcon }
+  { id: 'projects', label: 'Projects', Icon: ProjectsIcon }
 ]
 
 export function App() {
@@ -54,6 +53,16 @@ function MainApp() {
           </button>
         ))}
         {view !== 'timer' && <RunningStatus onOpen={() => setView('timer')} />}
+        <button
+          type="button"
+          className="navlink nav-settings"
+          aria-label="Settings"
+          title="Settings"
+          aria-current={view === 'settings' ? 'page' : undefined}
+          onClick={() => setView('settings')}
+        >
+          <SettingsIcon />
+        </button>
       </nav>
       {view === 'timer' && <TimerView onGoToProjects={() => setView('projects')} />}
       {view === 'reports' && <ReportsView onGoToSettings={() => setView('settings')} />}
@@ -71,7 +80,7 @@ function RunningStatus({ onOpen }: { onOpen(): void }) {
     <button type="button" className="navlink nav-status" onClick={onOpen} title="Go to the timer">
       <span className="dot" style={{ background: projectById.get(running.projectId)?.color }} />
       <span className="ellipsis" style={{ maxWidth: 220 }}>{labelFor(running.projectId)}</span>
-      <span className="mono" style={{ color: 'var(--text)' }}>{formatClock(entrySeconds(running.start, null, now))}</span>
+      <span className="mono">{formatClock(entrySeconds(running.start, null, now))}</span>
     </button>
   )
 }

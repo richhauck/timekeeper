@@ -6,7 +6,7 @@ const min = (m: number) => m * 60
 describe('roundSeconds', () => {
   it('rounds to the nearest 15 minutes by default rules', () => {
     expect(roundSeconds(min(8), 15, 'nearest')).toBe(min(15))
-    expect(roundSeconds(min(7), 15, 'nearest')).toBe(0)
+    expect(roundSeconds(min(7), 15, 'nearest')).toBe(min(15))
     expect(roundSeconds(min(68), 15, 'nearest')).toBe(min(75))
     expect(roundSeconds(min(92), 15, 'nearest')).toBe(min(90))
     expect(roundSeconds(min(7.5), 15, 'nearest')).toBe(min(15))
@@ -25,6 +25,16 @@ describe('roundSeconds', () => {
     expect(roundSeconds(min(22), 30, 'nearest')).toBe(min(30))
     expect(roundSeconds(min(22) + 31, 1, 'nearest')).toBe(min(23))
     expect(roundSeconds(1234, 0, 'nearest')).toBe(1234)
+  })
+
+  it('rounds any time short of one increment up to one increment', () => {
+    for (const mode of ['nearest', 'up', 'down'] as const) {
+      expect(roundSeconds(1, 15, mode)).toBe(min(15))
+      expect(roundSeconds(min(7), 15, mode)).toBe(min(15))
+      expect(roundSeconds(min(14), 15, mode)).toBe(min(15))
+    }
+    expect(roundSeconds(0, 15, 'nearest')).toBe(0)
+    expect(roundSeconds(0, 15, 'down')).toBe(0)
   })
 
   it('never returns negative time', () => {
