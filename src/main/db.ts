@@ -420,7 +420,11 @@ export class Store {
     const running = this.getRunning()
     if (!running) return null
     return this.tx(() => {
-      const end = at < running.start ? running.start : at
+      // A timer stopped within its first second would otherwise measure 0s,
+      // which rounding treats as no time at all. Give it at least one second
+      // so it rounds up to a full increment like any other short entry.
+      const minEnd = new Date(Date.parse(running.start) + 1000).toISOString()
+      const end = at < minEnd ? minEnd : at
       this.run('UPDATE time_entries SET end_utc = ?, updated_at = ? WHERE id = ?', [end, nowIso(), running.id])
       return this.entry(running.id)
     })

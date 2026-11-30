@@ -24,8 +24,8 @@
   --danger-soft: #fdecea;
   --overlay: rgba(22, 26, 33, 0.45);
   --shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
-  --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 
@@ -167,7 +167,7 @@ button:disabled {
   background: var(--surface-3);
 }
 
-.navlink[aria-current='page'] {
+.navlink[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: 600;
@@ -180,6 +180,22 @@ button:disabled {
   gap: 8px;
   font-size: 13px;
   color: var(--muted);
+}
+.nav-settings {
+  margin-left: auto;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.nav-status ~ .nav-settings {
+  margin-left: 0;
+}
+
+.nav-status .dot {
+  box-shadow: 0 0 0 1.5px #ffffff;
 }
 
 .dot {
@@ -252,8 +268,11 @@ button:disabled {
   background: var(--surface-3);
   border-radius: 0 6px 6px 0;
 }
+.navlink:not(.nav-settings):not(.nav-status) {
+  margin-right: 8px;
+}
 
-.settings-navlink[aria-current='location'] {
+.settings-navlink[aria-current="location"] {
   border-left-color: var(--accent);
   color: var(--accent-strong);
   font-weight: 600;
@@ -330,6 +349,12 @@ button:disabled {
   font-weight: 600;
 }
 
+.btn.round {
+  width: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+
 .btn.link {
   border: none;
   background: transparent;
@@ -347,7 +372,7 @@ button:disabled {
   width: 36px;
   height: 36px;
   border: none;
-  border-radius: 8px;
+  border-radius: 50%;
   background: transparent;
   color: var(--muted);
   display: inline-flex;
@@ -477,8 +502,8 @@ button:disabled {
   gap: 6px;
 }
 
-.segmented button[aria-pressed='true'],
-.segmented button[aria-selected='true'] {
+.segmented button[aria-pressed="true"],
+.segmented button[aria-selected="true"] {
   background: var(--surface);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
@@ -599,7 +624,7 @@ button:disabled {
   background: var(--surface-2);
 }
 
-.list-row[aria-pressed='true'] {
+.list-row[aria-pressed="true"] {
   background: var(--accent-softer);
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -619,6 +644,7 @@ button:disabled {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
+  background: var(--surface-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -907,7 +933,11 @@ button:disabled {
 .range::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--accent) 0 var(--fill, 0%), var(--surface-3) var(--fill, 0%) 100%);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--fill, 0%),
+    var(--surface-3) var(--fill, 0%) 100%
+  );
   box-shadow: inset 0 0 0 1px var(--border);
 }
 

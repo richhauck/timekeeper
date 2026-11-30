@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Store } from '../src/main/db'
+import { roundSeconds } from '../src/shared/rounding'
+import { entrySeconds } from '../src/shared/time'
 
 const WASM = path.resolve('node_modules/sql.js/dist/sql-wasm.wasm')
 let dir: string
@@ -39,6 +41,23 @@ describe('Store', () => {
     s.startTimer({ projectId: p.id, description: 'B', tagIds: [] }, '2026-10-31T14:00:00.000Z')
     expect(s.entry(a.id)?.end).toBe('2026-10-31T14:00:00.000Z')
     expect(s.getRunning()?.description).toBe('B')
+  })
+
+  it('stopping a timer right after starting it still rounds up to one increment', async () => {
+    const s = await Store.open(file, WASM)
+    const p = s.createProject({ clientId: null, code: '', name: 'Internal', color: '#B7860B' })
+    const start = '2026-10-31T13:00:00.000Z'
+    const a = s.startTimer({ projectId: p.id, description: 'A', tagIds: [] }, start)
+    const stopped = s.stopTimer('2026-10-31T13:00:00.400Z')!
+    expect(stopped.id).toBe(a.id)
+    const seconds = entrySeconds(stopped.start, stopped.end)
+    expect(seconds).toBe(1)
+    expect(roundSeconds(seconds, 15, 'nearest')).toBe(15 * 60)
+    expect(roundSeconds(seconds, 15, 'down')).toBe(15 * 60)
+    // A clock that jumped backwards is clamped the same way.
+    const b = s.startTimer({ projectId: p.id, description: 'B', tagIds: [] }, '2026-10-31T14:00:00.000Z')
+    expect(s.stopTimer('2026-10-31T13:59:00.000Z')?.end).toBe('2026-10-31T14:00:01.000Z')
+    expect(s.entry(b.id)?.end).toBe('2026-10-31T14:00:01.000Z')
   })
 
   it('rejects duplicates and bad input with readable messages', async () => {
