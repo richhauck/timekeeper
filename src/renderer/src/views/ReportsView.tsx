@@ -61,11 +61,11 @@ export function ReportsView({ onGoToSettings }: { onGoToSettings(): void }) {
           ))}
         </div>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <button type="button" className="btn" style={{ width: 40, padding: 0 }} aria-label="Previous period" onClick={() => setAnchor((a) => shiftPeriod(period, a, -1))}>
+          <button type="button" className="btn round" aria-label="Previous period" onClick={() => setAnchor((a) => shiftPeriod(period, a, -1))}>
             <ChevronLeft />
           </button>
           <span style={{ minWidth: 230, textAlign: 'center', fontSize: 15, fontWeight: 600 }}>{label}</span>
-          <button type="button" className="btn" style={{ width: 40, padding: 0 }} aria-label="Next period" onClick={() => setAnchor((a) => shiftPeriod(period, a, 1))}>
+          <button type="button" className="btn round" aria-label="Next period" onClick={() => setAnchor((a) => shiftPeriod(period, a, 1))}>
             <ChevronRight />
           </button>
           {!isCurrent && (
