@@ -52,6 +52,8 @@ export function ProjectsView() {
               onClick={() => {
                 setTab(t.id)
                 setQuery('')
+                // Each tab reads this on mount; a leftover count would open a new row unasked.
+                setAdding(0)
               }}
             >
               {t.label}
@@ -95,10 +97,10 @@ interface Draft {
 function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; setQuery(q: string): void; hours: Map<number, number>; addSignal: number }) {
   const { catalog, clientById } = useData()
   const toast = useToast()
-  const [selected, setSelected] = useState<number | 'new' | null>(null)
-  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [draft, setDraft] = useState<Draft>({ code: '', name: '', clientId: null, color: PRESETS[0][0] })
-  const [coloring, setColoring] = useState<Project | null>(null)
+  // The project whose color the modal edits; 'draft' edits the row being edited instead of saving.
+  const [coloring, setColoring] = useState<Project | 'draft' | null>(null)
 
   const list = catalog.projects.filter((p) => {
     const q = query.trim().toLowerCase()
@@ -108,10 +110,9 @@ function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; set
   })
 
   const startNew = () => {
-    setSelected('new')
-    setOpen(true)
     const used = new Set(catalog.projects.map((p) => p.color))
     setDraft({ code: '', name: '', clientId: null, color: PRESETS.find(([c]) => !used.has(c))?.[0] ?? PRESETS[0][0] })
+    setEditing('new')
   }
 
   useEffect(() => {
@@ -119,61 +120,26 @@ function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; set
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addSignal])
 
-  // Load the selected project into the form. With no projects at all, open a new one.
-  useEffect(() => {
-    if (selected === 'new') return
-    const p = selected != null ? catalog.projects.find((x) => x.id === selected) : undefined
-    if (p) setDraft({ code: p.code, name: p.name, clientId: p.clientId, color: p.color })
-    else if (!catalog.projects.length) startNew()
-    else if (selected != null) {
-      setOpen(false)
-      setSelected(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, catalog.projects])
-
-  const project: Project | undefined = typeof selected === 'number' ? catalog.projects.find((p) => p.id === selected) : undefined
-  const dirty = selected === 'new' || (project && (project.code !== draft.code || project.name !== draft.name || project.clientId !== draft.clientId || project.color !== draft.color))
-
-  const edit = (id: number) => {
-    setSelected(id)
-    setOpen(true)
+  const startEdit = (p: Project) => {
+    setDraft({ code: p.code, name: p.name, clientId: p.clientId, color: p.color })
+    setEditing(p.id)
   }
 
-  // Closing discards unsaved changes; the panel keeps its content while it slides out.
-  const close = () => {
-    setOpen(false)
-    if (selected === 'new') setSelected(null)
-    else if (project) setDraft({ code: project.code, name: project.name, clientId: project.clientId, color: project.color })
-  }
+  const cancel = () => setEditing(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) close()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
-
-  const save = async () => {
+  const commit = async () => {
+    if (!draft.name.trim()) return
     try {
-      if (selected === 'new') {
+      if (editing === 'new') {
         const p = await window.api.createProject(draft)
-        setSelected(p.id)
         toast(`Created ${projectLabel(p.code, p.name)}`)
-      } else if (project) {
-        await window.api.updateProject(project.id, draft)
-        toast('Project saved')
+      } else if (editing != null) {
+        await window.api.updateProject(editing, draft)
       }
+      setEditing(null)
     } catch (err) {
       toast(errorMessage(err), { error: true })
     }
-  }
-
-  const cancel = () => {
-    if (project) setDraft({ code: project.code, name: project.name, clientId: project.clientId, color: project.color })
-    else close()
   }
 
   const update = async (p: Project, patch: Partial<Draft>) => {
@@ -196,10 +162,7 @@ function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; set
   const remove = async (p: Project) => {
     try {
       if (await window.api.deleteProject(p.id)) {
-        if (selected === p.id) {
-          setOpen(false)
-          setSelected(null)
-        }
+        if (editing === p.id) setEditing(null)
         toast('Project deleted')
       }
     } catch (err) {
@@ -207,75 +170,111 @@ function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; set
     }
   }
 
-  const cols = '52px 110px minmax(0, 1fr) 150px 80px 84px 120px'
+  const cols = '52px 110px minmax(0, 1fr) 150px 80px 84px 150px'
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') commit()
+    if (e.key === 'Escape') cancel()
+  }
+
+  const colorButton = (color: string, label: string, onClick: () => void) => (
+    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <button type="button" className="dot-btn" aria-label={label} title="Change color" onClick={onClick}>
+        <span className="dot" style={{ background: color }} />
+      </button>
+    </span>
+  )
+
+  // The row's code, name and client cells as inputs, with Cancel/Save in place of the actions.
+  const editCells = (isNew: boolean) => (
+    <>
+      {colorButton(draft.color, isNew ? 'Color for new project' : `Change color for ${draft.name || 'project'}`, () => setColoring('draft'))}
+      <input className="input" aria-label="Code" placeholder="ACM-101" value={draft.code} style={{ height: 34 }} onChange={(e) => setDraft({ ...draft, code: e.target.value })} onKeyDown={keys} />
+      <input
+        className="input"
+        autoFocus
+        aria-label="Name"
+        placeholder="Website redesign"
+        value={draft.name}
+        style={{ height: 34 }}
+        onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+        onKeyDown={keys}
+      />
+      <select
+        className="select"
+        aria-label="Client"
+        value={draft.clientId ?? ''}
+        style={{ height: 34, fontSize: 13 }}
+        onChange={(e) => setDraft({ ...draft, clientId: e.target.value ? Number(e.target.value) : null })}
+        onKeyDown={(e) => e.key === 'Escape' && cancel()}
+      >
+        <option value="">No client</option>
+        {catalog.clients
+          .filter((c) => !c.archived || c.id === draft.clientId)
+          .map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+      </select>
+    </>
+  )
+
+  const editActions = (isNew: boolean) => (
+    <span style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+      <button type="button" className="btn sm" onClick={cancel}>
+        Cancel
+      </button>
+      <button type="button" className="btn sm primary" disabled={!draft.name.trim()} onClick={commit}>
+        {isNew ? 'Add project' : 'Save'}
+      </button>
+    </span>
+  )
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
-      <div style={{ flex: '999 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <SearchInput value={query} onChange={setQuery} placeholder="Search projects" />
-        <section aria-label="Projects" className="card" style={{ flex: 1, overflow: 'hidden' }}>
-          <div className="table-head" style={{ gridTemplateColumns: cols, gap: 12, padding: '8px 16px' }}>
-            <span style={{ textAlign: 'center' }}>Color</span>
-            <span>Code</span>
-            <span>Name</span>
-            <span>Client</span>
-            <span>Status</span>
-            <span style={{ textAlign: 'right' }}>This month</span>
+    <>
+      <SearchInput value={query} onChange={setQuery} placeholder="Search projects" />
+      <section aria-label="Projects" className="card" style={{ overflow: 'hidden' }}>
+        <div className="table-head" style={{ gridTemplateColumns: cols, gap: 12, padding: '8px 16px' }}>
+          <span style={{ textAlign: 'center' }}>Color</span>
+          <span>Code</span>
+          <span>Name</span>
+          <span>Client</span>
+          <span>Status</span>
+          <span style={{ textAlign: 'right' }}>This month</span>
+          <span />
+        </div>
+        {editing === 'new' && (
+          <div className="table-row" style={{ gridTemplateColumns: cols, gap: 12, padding: '6px 16px' }}>
+            {editCells(true)}
             <span />
+            <span />
+            {editActions(true)}
           </div>
-          {selected === 'new' && (
-            <button
-              type="button"
-              className="list-row"
-              style={{ gridTemplateColumns: cols }}
-              aria-pressed
-              aria-label="New project (unsaved)"
-              onClick={() => document.getElementById('p-name')?.focus()}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span className="dot" style={{ background: draft.color }} />
-              </span>
-              <strong className="ellipsis" style={{ fontWeight: 600 }}>
-                {draft.code.trim() || <span className="muted">—</span>}
-              </strong>
-              <span className="ellipsis">{draft.name.trim() ? draft.name : <span className="muted" style={{ fontStyle: 'italic' }}>New project</span>}</span>
-              <span className="ellipsis" style={{ fontSize: 13, color: 'var(--text-2)' }}>
-                {draft.clientId != null ? clientById.get(draft.clientId)?.name : 'No client'}
-              </span>
+        )}
+        {list.map((p) =>
+          editing === p.id ? (
+            <div key={p.id} className="table-row" style={{ gridTemplateColumns: cols, gap: 12, padding: '6px 16px', minHeight: 46 }}>
+              {editCells(false)}
               <span className="muted" style={{ fontSize: 12 }}>
-                Unsaved
+                {p.archived ? 'Archived' : 'Active'}
               </span>
-              <span className="mono muted" style={{ textAlign: 'right', fontSize: 13, fontWeight: 500 }}>
-                {formatHM(0)}
+              <span className="mono" style={{ textAlign: 'right', fontSize: 13, fontWeight: 500 }}>
+                {formatHM(hours.get(p.id) ?? 0)}
               </span>
-              <span />
-            </button>
-          )}
-          {list.map((p) => (
-            <div key={p.id} className="list-row" style={{ gridTemplateColumns: cols }} data-selected={open && selected === p.id}>
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <button type="button" className="dot-btn" aria-label={`Change color for ${p.name}`} title="Change color" onClick={() => setColoring(p)}>
-                  <span className="dot" style={{ background: p.color }} />
-                </button>
+              {editActions(false)}
+            </div>
+          ) : (
+            <div key={p.id} className="table-row" style={{ gridTemplateColumns: cols, gap: 12, padding: '6px 16px', minHeight: 46 }}>
+              {colorButton(p.color, `Change color for ${p.name}`, () => setColoring(p))}
+              <strong className="ellipsis" style={{ fontWeight: 600, color: p.archived ? 'var(--muted)' : undefined }}>
+                {p.code || <span className="muted">—</span>}
+              </strong>
+              <span className="ellipsis" style={{ fontWeight: 500, color: p.archived ? 'var(--muted)' : undefined }}>
+                {p.name}
               </span>
-              <InlineText ariaLabel={`Code for ${p.name}`} placeholder="—" value={p.code} style={{ fontWeight: 600 }} onSave={(code) => update(p, { code })} />
-              <InlineText ariaLabel={`Name for ${p.name}`} value={p.name} required onSave={(name) => update(p, { name })} />
-              <select
-                className="select inl"
-                aria-label={`Client for ${p.name}`}
-                value={p.clientId ?? ''}
-                style={{ width: 'calc(100% + 7px)', height: 32, fontSize: 13, color: 'var(--text-2)' }}
-                onChange={(e) => update(p, { clientId: e.target.value ? Number(e.target.value) : null })}
-              >
-                <option value="">No client</option>
-                {catalog.clients
-                  .filter((c) => !c.archived || c.id === p.clientId)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
+              <span className="ellipsis" style={{ fontSize: 13, color: 'var(--text-2)' }}>
+                {p.clientId != null ? clientById.get(p.clientId)?.name : 'No client'}
+              </span>
               <span className="muted" style={{ fontSize: 12 }}>
                 {p.archived ? 'Archived' : 'Active'}
               </span>
@@ -283,7 +282,7 @@ function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; set
                 {formatHM(hours.get(p.id) ?? 0)}
               </span>
               <span style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                <button type="button" className="icon-btn" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => edit(p.id)}>
+                <button type="button" className="icon-btn" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => startEdit(p)}>
                   <PencilIcon size={16} strokeWidth={2} />
                 </button>
                 <button type="button" className="icon-btn" aria-label={`${p.archived ? 'Restore' : 'Archive'} ${p.name}`} title={p.archived ? 'Restore' : 'Archive'} onClick={() => archive(p)}>
@@ -294,89 +293,32 @@ function ProjectsTab({ query, setQuery, hours, addSignal }: { query: string; set
                 </button>
               </span>
             </div>
-          ))}
-          {list.length === 0 && selected !== 'new' && <p className="empty">{catalog.projects.length ? 'No projects match your search.' : 'No projects yet. Use + New project to add one.'}</p>}
-        </section>
-      </div>
+          )
+        )}
+        {list.length === 0 && editing !== 'new' && <p className="empty">{catalog.projects.length ? 'No projects match your search.' : 'No projects yet. Use + New project to add one.'}</p>}
+      </section>
 
-      <div className="edit-panel" data-open={open} inert={!open}>
-        <section aria-labelledby="edit-h" className="card" style={{ height: '100%', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '-6px -6px 0 0' }}>
-            <h2 id="edit-h" style={{ fontSize: 15 }}>
-              {selected === 'new' ? 'New project' : 'Edit project'}
-            </h2>
-            <button type="button" className="icon-btn" aria-label="Close editor" title="Close" onClick={close}>
-              <CloseIcon size={14} strokeWidth={2} />
-            </button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: 10 }}>
-            <div className="field" style={{ gap: 4 }}>
-              <label className="label" htmlFor="p-code">
-                Code
-              </label>
-              <input id="p-code" className="input" placeholder="ACM-101" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
-            </div>
-            <div className="field" style={{ gap: 4 }}>
-              <label className="label" htmlFor="p-name">
-                Name
-              </label>
-              <input id="p-name" className="input" placeholder="Website redesign" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-            </div>
-          </div>
-          <div className="field" style={{ gap: 4 }}>
-            <label className="label" htmlFor="p-client">
-              Client
-            </label>
-            <select
-              id="p-client"
-              className="select"
-              value={draft.clientId ?? ''}
-              onChange={(e) => setDraft({ ...draft, clientId: e.target.value ? Number(e.target.value) : null })}
-            >
-              <option value="">No client</option>
-              {catalog.clients
-                .filter((c) => !c.archived || c.id === draft.clientId)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-            </select>
-          </div>
-          <div className="field" style={{ gap: 8 }}>
-            <span className="label">Color</span>
-            <ColorPicker value={draft.color} onChange={(color) => setDraft((d) => ({ ...d, color }))} />
-          </div>
-          <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
-            <button type="button" className="btn" style={{ height: 36, fontSize: 13 }} disabled={selected === 'new' ? !catalog.projects.length : !dirty} onClick={cancel}>
-              Cancel
-            </button>
-            <button type="button" className="btn primary" style={{ height: 36, fontSize: 13 }} disabled={!dirty || !draft.name.trim()} onClick={save}>
-              {selected === 'new' ? 'Create project' : 'Save'}
-            </button>
-          </div>
-        </section>
-      </div>
       {coloring && (
         <ColorDialog
-          project={coloring}
+          title={coloring === 'draft' ? (editing === 'new' ? 'Color for new project' : `Color for ${projectLabel(draft.code, draft.name)}`) : `Color for ${projectLabel(coloring.code, coloring.name)}`}
+          initial={coloring === 'draft' ? draft.color : coloring.color}
           onClose={() => setColoring(null)}
           onSave={async (color) => {
-            if (color !== coloring.color) await update(coloring, { color })
+            if (coloring === 'draft') setDraft((d) => ({ ...d, color }))
+            else if (color !== coloring.color) await update(coloring, { color })
             setColoring(null)
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 
-/** Modal color picker for a single project; nothing changes until Save. */
-function ColorDialog({ project, onClose, onSave }: { project: Project; onClose(): void; onSave(color: string): void }) {
-  const [color, setColor] = useState(project.color)
+/** Modal color picker; nothing changes until Save. */
+function ColorDialog({ title, initial, onClose, onSave }: { title: string; initial: string; onClose(): void; onSave(color: string): void }) {
+  const [color, setColor] = useState(initial)
 
   useEffect(() => {
-    // Registered on document so it runs before the edit panel's window listener and can stop it closing too.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -392,7 +334,7 @@ function ColorDialog({ project, onClose, onSave }: { project: Project; onClose()
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="color-h" style={{ width: 360, padding: 20, gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '-6px -6px 0 0' }}>
           <h2 id="color-h" className="ellipsis" style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>
-            Color for {projectLabel(project.code, project.name)}
+            {title}
           </h2>
           <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={onClose}>
             <CloseIcon size={14} strokeWidth={2} />
@@ -409,38 +351,6 @@ function ColorDialog({ project, onClose, onSave }: { project: Project; onClose()
         </div>
       </div>
     </div>
-  )
-}
-
-/** Text that becomes an input on hover, like the timer's entry fields. Saves on blur or Enter; Escape reverts. */
-function InlineText({ value, onSave, ariaLabel, placeholder, required, style }: { value: string; onSave(v: string): void; ariaLabel: string; placeholder?: string; required?: boolean; style?: React.CSSProperties }) {
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
-
-  const commit = () => {
-    const v = text.trim()
-    if (v === value || (required && !v)) setText(value)
-    else onSave(v)
-  }
-
-  return (
-    <input
-      className="inl ellipsis"
-      aria-label={ariaLabel}
-      placeholder={placeholder}
-      value={text}
-      style={{ width: 'calc(100% + 7px)', height: 32, padding: '0 6px', marginLeft: -7, fontSize: 14, color: 'var(--text)', ...style }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          setText(value)
-          requestAnimationFrame(() => e.currentTarget?.blur())
-        }
-      }}
-    />
   )
 }
 
