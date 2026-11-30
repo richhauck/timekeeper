@@ -671,39 +671,6 @@ button:disabled {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-/* Projects editor: slides in from the right; keeps a fixed inner width so
-   the form doesn't reflow while the column animates open or closed. */
-.edit-panel {
-  flex: 0 0 360px;
-  max-width: 360px;
-  min-width: 0;
-  overflow: hidden;
-  transition: flex-basis 220ms ease, max-width 220ms ease, margin 220ms ease, opacity 180ms ease;
-}
-
-.edit-panel > .card {
-  width: 360px;
-  transition: transform 220ms ease;
-}
-
-.edit-panel[data-open="false"] {
-  flex-basis: 0;
-  max-width: 0;
-  margin-left: -16px;
-  opacity: 0;
-}
-
-.edit-panel[data-open="false"] > .card {
-  transform: translateX(40px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .edit-panel,
-  .edit-panel > .card {
-    transition: none;
-  }
-}
-
 .ellipsis {
   white-space: nowrap;
   overflow: hidden;

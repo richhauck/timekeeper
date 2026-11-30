@@ -9,11 +9,14 @@ test('first run: create a project, track time with a tag, see the entry', async 
   const { page } = await launch()
 
   // A new user lands on Projects, since a timer needs a project.
-  await expect(page.getByRole('heading', { name: 'New project' })).toBeVisible()
-  await page.getByLabel('Code').fill('ACM-101')
-  await page.getByLabel('Name').fill('Website redesign')
-  await page.getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('region', { name: 'Projects' }).getByLabel('Name for Website redesign')).toHaveValue('Website redesign')
+  const projects = page.getByRole('region', { name: 'Projects' })
+  await expect(projects.getByLabel('Name', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '+ New project' }).click()
+  await expect(projects.getByLabel('Name', { exact: true })).toBeFocused()
+  await projects.getByLabel('Code', { exact: true }).fill('ACM-101')
+  await projects.getByLabel('Name', { exact: true }).fill('Website redesign')
+  await projects.getByRole('button', { name: 'Add project' }).click()
+  await expect(projects.getByRole('button', { name: 'Edit Website redesign' })).toBeVisible()
 
   await nav(page, 'Timer').click()
   const timer = page.getByRole('region', { name: 'Timer' })
