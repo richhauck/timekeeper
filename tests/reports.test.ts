@@ -108,14 +108,14 @@ describe('buildReport: period boundaries', () => {
 
 describe('buildReport: rounding and running entries', () => {
   it('rounds each entry on its own, not the total', () => {
-    // Two 7-minute entries: each rounds to 0 with 15-minute nearest rounding.
-    const entries = [entry(at(2026, 10, 31, 9), 7), entry(at(2026, 10, 31, 10), 7)]
+    // Two 22-minute entries: each rounds to 15 with 15-minute nearest rounding (44 min total would round to 45).
+    const entries = [entry(at(2026, 10, 31, 9), 22), entry(at(2026, 10, 31, 10), 22)]
     const r = buildReport(entries, catalog, DEFAULT_SETTINGS, 'day', at(2026, 10, 31))
-    expect(r).toMatchObject({ totalSeconds: 0, entryCount: 2 })
+    expect(r).toMatchObject({ totalSeconds: 30 * 60, entryCount: 2 })
     const up = buildReport(entries, catalog, { ...DEFAULT_SETTINGS, roundingMode: 'up' }, 'day', at(2026, 10, 31))
-    expect(up.totalSeconds).toBe(30 * 60)
+    expect(up.totalSeconds).toBe(60 * 60)
     const exact = buildReport(entries, catalog, { ...DEFAULT_SETTINGS, roundingMinutes: 0 }, 'day', at(2026, 10, 31))
-    expect(exact.totalSeconds).toBe(14 * 60)
+    expect(exact.totalSeconds).toBe(44 * 60)
   })
 
   it('includes a running entry up to now', () => {

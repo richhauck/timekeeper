@@ -35,7 +35,7 @@ export function TimerView({ onGoToProjects }: { onGoToProjects(): void }) {
 // ---------------------------------------------------------------- timer bar
 
 function TimerBar() {
-  const { running, catalog, tagById, settings } = useData()
+  const { running, catalog, tagById } = useData()
   const toast = useToast()
   const now = useNow(1000, !!running)
   const [projectId, setProjectId] = useState<number | null>(null)
@@ -162,11 +162,6 @@ function TimerBar() {
             <p className="mono" aria-live="off" style={{ margin: 0, fontSize: 36, fontWeight: 500, letterSpacing: -0.5, color: running ? 'var(--text)' : 'var(--muted)' }}>
               {formatClock(elapsed)}
             </p>
-            {running && settings.roundingMinutes > 0 && (
-              <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-                Counts as {formatHM(roundForSettings(elapsed, settings))}
-              </p>
-            )}
           </div>
           <button
             type="button"
@@ -458,7 +453,7 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
                 className="inl"
                 ariaLabel="Project"
                 value={entry.projectId}
-                style={{ width: '100%', height: 30, padding: '0 4px', fontSize: 14, fontWeight: 600 }}
+                style={{ width: '100%', height: 30, padding: '0 30px 0 4px', fontSize: 14, fontWeight: 600 }}
                 onChange={(id) => save({ projectId: id })}
               />
               <div className="muted" style={{ fontSize: 12, paddingLeft: 5 }}>

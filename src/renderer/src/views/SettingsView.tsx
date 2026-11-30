@@ -9,7 +9,7 @@ import { useToast } from '../components/Toast'
 const MODES: { id: RoundingMode; label: string; hint: string }[] = [
   { id: 'nearest', label: 'To the nearest increment', hint: 'Halfway or more rounds up, less rounds down.' },
   { id: 'up', label: 'Always up', hint: 'Any started increment counts in full.' },
-  { id: 'down', label: 'Always down', hint: 'Only completed increments count.' }
+  { id: 'down', label: 'Always down', hint: 'Only completed increments count, with at least one per entry.' }
 ]
 
 const incLabel = (n: number) => (n ? `${n} min` : 'Off')
