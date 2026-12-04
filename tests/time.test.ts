@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { timesFromInputs, withTimeInput } from '@shared/time'
+import { parseDuration, timesFromInputs, withTimeInput } from '@shared/time'
 
 // Local-time behavior depends on the zone; pin one with a daylight saving change.
 // (US clocks fall back at 2:00 on Sunday, November 1, 2026.)
@@ -51,5 +51,30 @@ describe('timesFromInputs', () => {
   it('returns null when either input is incomplete', () => {
     expect(timesFromInputs(base, '', '10:00')).toBeNull()
     expect(timesFromInputs(base, '09:00', '1')).toBeNull()
+  })
+})
+
+describe('parseDuration', () => {
+  it.each([
+    ['1:30', 5400],
+    ['0:05', 300],
+    ['12:00', 43200],
+    ['1.5', 5400],
+    ['1,25', 4500],
+    ['.5', 1800],
+    ['2', 7200],
+    ['1h 30m', 5400],
+    ['1h30m', 5400],
+    ['90m', 5400],
+    ['45 min', 2700],
+    ['1.5h', 5400],
+    ['2 hours', 7200],
+    [' 1:15 ', 4500]
+  ])('%s -> %i seconds', (text, seconds) => {
+    expect(parseDuration(text)).toBe(seconds)
+  })
+
+  it.each(['', '0', '0:00', '1:75', 'abc', '-1', '1:30:00', 'h', 'm'])('rejects %j', (text) => {
+    expect(parseDuration(text)).toBeNull()
   })
 })

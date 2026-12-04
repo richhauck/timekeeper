@@ -95,6 +95,29 @@ export function timesFromInputs(baseIso: string, startHHMM: string, endHHMM: str
   return { start, end: next.toISOString() }
 }
 
+/**
+ * Parse a typed duration into seconds. Accepts "1:30" (h:mm), decimal hours
+ * ("1.5", "1,5"), and units ("1h 30m", "90m", "1.5h"). A bare number is hours.
+ * Returns null for anything else, or for a duration that isn't positive.
+ */
+export function parseDuration(text: string): number | null {
+  const t = text.trim().toLowerCase()
+  if (!t) return null
+  let seconds: number
+  let m: RegExpExecArray | null
+  if ((m = /^(\d+):([0-5]\d)$/.exec(t))) {
+    seconds = Number(m[1]) * 3600 + Number(m[2]) * 60
+  } else if ((m = /^(\d*[.,]?\d+)$/.exec(t))) {
+    seconds = Number(m[1].replace(',', '.')) * 3600
+  } else if ((m = /^(?:(\d*[.,]?\d+)\s*h(?:rs?|ours?)?)?\s*(?:(\d+)\s*m(?:in(?:utes?|s)?)?)?$/.exec(t)) && (m[1] || m[2])) {
+    seconds = Number((m[1] ?? '0').replace(',', '.')) * 3600 + Number(m[2] ?? 0) * 60
+  } else {
+    return null
+  }
+  seconds = Math.round(seconds)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null
+}
+
 export function entrySeconds(start: string, end: string | null, now: Date = new Date()): number {
   const s = new Date(start).getTime()
   const e = end ? new Date(end).getTime() : now.getTime()
