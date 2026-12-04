@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { roundForSettings } from '@shared/rounding'
-import { addDays, dateKey, entrySeconds, formatClock, formatHM, formatLongDate, timesFromInputs, toTimeInput } from '@shared/time'
+import { addDays, dateKey, entrySeconds, formatClock, formatHM, parseDateKey, timesFromInputs, toTimeInput } from '@shared/time'
 import type { Entry } from '@shared/types'
 import { errorMessage, tagIdsForNames, useData, useNow } from '../data'
-import { GripIcon, PlayIcon, StopIcon, TrashIcon } from '../components/Icons'
+import { ChevronDown, GripIcon, PlayIcon, StopIcon, TrashIcon } from '../components/Icons'
 import { ProjectSelect } from '../components/ProjectSelect'
 import { TagInput } from '../components/TagInput'
 import { AutoTextarea, DescriptionField } from '../components/DescriptionInput'
@@ -190,32 +190,68 @@ function TimerBar() {
 
 // ---------------------------------------------------------------- entries
 
-type ColKey = 'time' | 'project' | 'desc' | 'dur'
+type ColKey = 'date' | 'time' | 'project' | 'desc' | 'dur'
 
 const PAGE_SIZE = 50
 const EARLIEST = new Date(0).toISOString()
 const LATEST = '9999-12-31T00:00:00.000Z'
 
-function dayLabel(d: Date): string {
-  const key = dateKey(d)
-  if (key === dateKey(new Date())) return 'Today'
-  if (key === dateKey(addDays(new Date(), -1))) return 'Yesterday'
-  return formatLongDate(d)
+// `base` is the default width in px; columns with `flex` grow from it to fill the row.
+// `min` is how narrow a column can be resized.
+const COLS: Record<ColKey, { label: string; base: number; min: number; flex?: number; right?: boolean; firstDir: SortDir }> = {
+  date: { label: 'Date', base: 150, min: 110, firstDir: 'desc' },
+  time: { label: 'Time', base: 260, min: 200, firstDir: 'asc' },
+  project: { label: 'Project', base: 200, min: 120, flex: 1.1, firstDir: 'asc' },
+  desc: { label: 'Description and tags', base: 240, min: 140, flex: 2, firstDir: 'asc' },
+  dur: { label: 'Duration', base: 96, min: 72, right: true, firstDir: 'desc' }
+}
+const ALL_COLS = Object.keys(COLS) as ColKey[]
+
+type SortDir = 'asc' | 'desc'
+type Sort = { key: ColKey; dir: SortDir }
+type Layout = { order: ColKey[]; widths: Partial<Record<ColKey, number>>; sort: Sort }
+
+const LAYOUT_KEY = 'timekeeper.entries.layout'
+const DEFAULT_LAYOUT: Layout = { order: ['date', 'time', 'project', 'desc', 'dur'], widths: {}, sort: { key: 'date', dir: 'desc' } }
+
+function loadLayout(): Layout {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as Partial<Layout> | null
+    if (!raw) return DEFAULT_LAYOUT
+    const order =
+      Array.isArray(raw.order) && raw.order.length === ALL_COLS.length && ALL_COLS.every((k) => raw.order!.includes(k)) ? raw.order : DEFAULT_LAYOUT.order
+    const widths: Layout['widths'] = {}
+    for (const k of ALL_COLS) {
+      const w = raw.widths?.[k]
+      if (typeof w === 'number' && Number.isFinite(w)) widths[k] = Math.max(COLS[k].min, Math.round(w))
+    }
+    const sort = raw.sort && ALL_COLS.includes(raw.sort.key) && (raw.sort.dir === 'asc' || raw.sort.dir === 'desc') ? raw.sort : DEFAULT_LAYOUT.sort
+    return { order, widths, sort }
+  } catch {
+    return DEFAULT_LAYOUT
+  }
 }
 
-const COLS: Record<ColKey, { label: string; width: string; right?: boolean }> = {
-  time: { label: 'Time', width: '260px' },
-  project: { label: 'Project', width: 'minmax(200px, 1.1fr)' },
-  desc: { label: 'Description and tags', width: 'minmax(240px, 2fr)' },
-  dur: { label: 'Duration', width: '96px', right: true }
+const minutesOfDay = (iso: string) => {
+  const d = new Date(iso)
+  return d.getHours() * 60 + d.getMinutes()
+}
+
+function sortLabel(k: ColKey, dir: SortDir): string {
+  if (k === 'date') return dir === 'desc' ? 'newest first' : 'oldest first'
+  if (k === 'time') return dir === 'asc' ? 'earliest first' : 'latest first'
+  if (k === 'dur') return dir === 'desc' ? 'longest first' : 'shortest first'
+  return dir === 'asc' ? 'A to Z' : 'Z to A'
 }
 
 function EntriesSection() {
-  const { version, settings, running, catalog } = useData()
+  const { version, settings, running, catalog, projectById } = useData()
   const toast = useToast()
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [entries, setEntries] = useState<Entry[]>([])
-  const [order, setOrder] = useState<ColKey[]>(['time', 'project', 'desc', 'dur'])
+  const [layout, setLayout] = useState<Layout>(loadLayout)
+  const { order, widths, sort } = layout
+  const setOrder = (next: ColKey[]) => setLayout((l) => ({ ...l, order: next }))
   const [dragging, setDragging] = useState<ColKey | null>(null)
   const [over, setOver] = useState<ColKey | null>(null)
 
@@ -232,21 +268,77 @@ function EntriesSection() {
 
   const finished = useMemo(() => entries.filter((e) => e.end !== null && e.id !== running?.id).slice(0, limit), [entries, running?.id, limit])
   const hasMore = entries.length > limit
-  const groups = useMemo(() => {
-    const out: { key: string; label: string; entries: Entry[]; total: number }[] = []
-    for (const e of finished) {
-      const d = new Date(e.start)
-      const key = dateKey(d)
-      let g = out[out.length - 1]
-      if (!g || g.key !== key) {
-        g = { key, label: dayLabel(d), entries: [], total: 0 }
-        out.push(g)
-      }
-      g.entries.push(e)
-      g.total += roundForSettings(entrySeconds(e.start, e.end), settings)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout))
+    } catch {
+      // Storage full or unavailable: the layout just won't persist.
     }
-    return out
-  }, [finished, settings])
+  }, [layout])
+
+  const sorted = useMemo(() => {
+    const value = (e: Entry): number | string => {
+      switch (sort.key) {
+        case 'date':
+          return Date.parse(e.start)
+        case 'time':
+          return minutesOfDay(e.start)
+        case 'project':
+          return projectById.get(e.projectId)?.name.toLocaleLowerCase() ?? ''
+        case 'desc':
+          return e.description.trim().toLocaleLowerCase()
+        case 'dur':
+          return roundForSettings(entrySeconds(e.start, e.end), settings)
+      }
+    }
+    const sign = sort.dir === 'asc' ? 1 : -1
+    return finished
+      .map((e) => ({ e, v: value(e) }))
+      .sort((a, b) => {
+        const c = typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v : String(a.v).localeCompare(String(b.v))
+        // Ties fall back to newest first.
+        return c !== 0 ? c * sign : Date.parse(b.e.start) - Date.parse(a.e.start)
+      })
+      .map((x) => x.e)
+  }, [finished, sort, projectById, settings])
+
+  const toggleSort = (k: ColKey) =>
+    setLayout((l) => ({
+      ...l,
+      sort: l.sort.key === k ? { key: k, dir: l.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: COLS[k].firstDir }
+    }))
+
+  const setWidth = (k: ColKey, w: number | undefined) =>
+    setLayout((l) => {
+      const next = { ...l.widths }
+      if (w === undefined) delete next[k]
+      else next[k] = Math.max(COLS[k].min, Math.round(w))
+      return { ...l, widths: next }
+    })
+
+  // Resizing: drag the edge of a header cell. Columns start out at their
+  // default (some flexible); once resized a column keeps a fixed width.
+  const headRefs = useRef<Partial<Record<ColKey, HTMLDivElement | null>>>({})
+  const startResize = (k: ColKey, ev: React.PointerEvent<HTMLDivElement>) => {
+    if (ev.button !== 0) return
+    ev.preventDefault()
+    const handle = ev.currentTarget
+    handle.setPointerCapture(ev.pointerId)
+    const startX = ev.clientX
+    const startW = headRefs.current[k]?.getBoundingClientRect().width ?? widths[k] ?? COLS[k].base
+    const onMove = (e: PointerEvent) => setWidth(k, startW + e.clientX - startX)
+    const onUp = () => {
+      handle.removeEventListener('pointermove', onMove)
+      handle.removeEventListener('pointerup', onUp)
+      handle.removeEventListener('pointercancel', onUp)
+      document.body.classList.remove('col-resizing')
+    }
+    handle.addEventListener('pointermove', onMove)
+    handle.addEventListener('pointerup', onUp)
+    handle.addEventListener('pointercancel', onUp)
+    document.body.classList.add('col-resizing')
+  }
 
   const move = (from: number, to: number) => {
     const next = order.slice()
@@ -286,7 +378,15 @@ function EntriesSection() {
     }
   }
 
-  const gridCols = order.map((k) => COLS[k].width).join(' ') + ' 44px'
+  const colWidth = (k: ColKey) => {
+    const c = COLS[k]
+    const w = widths[k]
+    if (w !== undefined) return `${w}px`
+    return c.flex ? `minmax(${c.base}px, ${c.flex}fr)` : `${c.base}px`
+  }
+  const gridCols = order.map(colWidth).join(' ') + ' 44px'
+  // Row padding (20 + 20), a 16px gap after each column, and the 44px delete column.
+  const minWidth = order.reduce((sum, k) => sum + (widths[k] ?? COLS[k].base) + 16, 40 + 44)
 
   return (
     <section aria-labelledby="entries-h" className="card" style={{ overflow: 'hidden' }}>
@@ -301,69 +401,88 @@ function EntriesSection() {
         </button>
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <div style={{ minWidth: 864 }}>
+        <div style={{ minWidth }}>
           <div className="table-head" style={{ gridTemplateColumns: gridCols }}>
             {order.map((k, i) => {
               const from = dragging ? order.indexOf(dragging) : -1
               const cls = ['col-handle']
               if (dragging === k) cls.push('dragging')
               if (dragging && dragging !== k && over === k) cls.push(from < i ? 'drop-after' : 'drop-before')
+              const sortedBy = sort.key === k
+              const w = widths[k]
               return (
-                <button
-                  key={k}
-                  type="button"
-                  draggable
-                  className={cls.join(' ')}
-                  style={{ justifyContent: COLS[k].right ? 'flex-end' : 'flex-start' }}
-                  title="Drag to reorder"
-                  aria-label={`${COLS[k].label} column, position ${i + 1} of ${order.length}. Drag, or press the left and right arrow keys, to move it.`}
-                  onDragStart={(ev) => {
-                    ev.dataTransfer.setData('text/plain', k)
-                    ev.dataTransfer.effectAllowed = 'move'
-                    setDragging(k)
-                  }}
-                  onDragOver={(ev) => {
-                    ev.preventDefault()
-                    if (over !== k) setOver(k)
-                  }}
-                  onDrop={(ev) => {
-                    ev.preventDefault()
-                    if (dragging && from !== i) move(from, i)
-                    setDragging(null)
-                    setOver(null)
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null)
-                    setOver(null)
-                  }}
-                  onKeyDown={(ev) => {
-                    if (ev.key === 'ArrowLeft' && i > 0) {
+                <div key={k} ref={(el) => void (headRefs.current[k] = el)} className="col-head">
+                  <button
+                    type="button"
+                    draggable
+                    className={cls.join(' ')}
+                    style={{ justifyContent: COLS[k].right ? 'flex-end' : 'flex-start' }}
+                    title="Click to sort, drag to reorder"
+                    aria-label={`${COLS[k].label} column${sortedBy ? `, sorted ${sortLabel(k, sort.dir)}` : ''}. Press Enter to sort${
+                      sortedBy ? ` ${sortLabel(k, sort.dir === 'asc' ? 'desc' : 'asc')}` : ''
+                    }. Position ${i + 1} of ${order.length}: drag, or press the left and right arrow keys, to move it.`}
+                    onClick={() => toggleSort(k)}
+                    onDragStart={(ev) => {
+                      ev.dataTransfer.setData('text/plain', k)
+                      ev.dataTransfer.effectAllowed = 'move'
+                      setDragging(k)
+                    }}
+                    onDragOver={(ev) => {
                       ev.preventDefault()
-                      move(i, i - 1)
-                    }
-                    if (ev.key === 'ArrowRight' && i < order.length - 1) {
+                      if (over !== k) setOver(k)
+                    }}
+                    onDrop={(ev) => {
                       ev.preventDefault()
-                      move(i, i + 1)
-                    }
-                  }}
-                >
-                  <GripIcon />
-                  <span>{COLS[k].label}</span>
-                </button>
+                      if (dragging && from !== i) move(from, i)
+                      setDragging(null)
+                      setOver(null)
+                    }}
+                    onDragEnd={() => {
+                      setDragging(null)
+                      setOver(null)
+                    }}
+                    onKeyDown={(ev) => {
+                      if (ev.key === 'ArrowLeft' && i > 0) {
+                        ev.preventDefault()
+                        move(i, i - 1)
+                      }
+                      if (ev.key === 'ArrowRight' && i < order.length - 1) {
+                        ev.preventDefault()
+                        move(i, i + 1)
+                      }
+                    }}
+                  >
+                    <GripIcon />
+                    <span className="col-label">{COLS[k].label}</span>
+                    <span className={`sort-ind${sortedBy ? ' on' : ''}${sortedBy && sort.dir === 'asc' ? ' asc' : ''}`} aria-hidden="true">
+                      <ChevronDown size={12} />
+                    </span>
+                  </button>
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={`Resize ${COLS[k].label} column`}
+                    aria-valuemin={COLS[k].min}
+                    aria-valuenow={Math.round(w ?? headRefs.current[k]?.getBoundingClientRect().width ?? COLS[k].base)}
+                    tabIndex={0}
+                    className="col-resize"
+                    title="Drag to resize, double-click to reset"
+                    onPointerDown={(ev) => startResize(k, ev)}
+                    onDoubleClick={() => setWidth(k, undefined)}
+                    onKeyDown={(ev) => {
+                      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+                      ev.preventDefault()
+                      const cur = w ?? headRefs.current[k]?.getBoundingClientRect().width ?? COLS[k].base
+                      setWidth(k, cur + (ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 40 : 10))
+                    }}
+                  />
+                </div>
               )
             })}
             <span />
           </div>
-          {groups.map((g) => (
-            <div key={g.key} role="group" aria-label={g.label}>
-              <div className="day-head">
-                <span>{g.label}</span>
-                <span className="mono">{formatHM(g.total)}</span>
-              </div>
-              {g.entries.map((e) => (
-                <EntryRow key={e.id} entry={e} order={order} gridCols={gridCols} onDelete={() => remove(e)} />
-              ))}
-            </div>
+          {sorted.map((e) => (
+            <EntryRow key={e.id} entry={e} order={order} gridCols={gridCols} onDelete={() => remove(e)} />
           ))}
           {finished.length === 0 && (
             <p className="empty" style={{ margin: 0 }}>
@@ -386,10 +505,12 @@ function EntriesSection() {
 function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: ColKey[]; gridCols: string; onDelete(): void }) {
   const { settings, catalog, tagById, projectById, clientById } = useData()
   const toast = useToast()
+  const [date, setDate] = useState(dateKey(new Date(entry.start)))
   const [start, setStart] = useState(toTimeInput(entry.start))
   const [end, setEnd] = useState(toTimeInput(entry.end!))
   // Pick up saved changes, including ones made elsewhere.
   useEffect(() => {
+    setDate(dateKey(new Date(entry.start)))
     setStart(toTimeInput(entry.start))
     setEnd(toTimeInput(entry.end!))
   }, [entry.updatedAt, entry.description, entry.start, entry.end])
@@ -399,13 +520,18 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
       await window.api.updateEntry(entry.id, patch)
     } catch (err) {
       toast(errorMessage(err), { error: true })
+      setDate(dateKey(new Date(entry.start)))
       setStart(toTimeInput(entry.start))
       setEnd(toTimeInput(entry.end!))
     }
   }
 
-  const saveTimes = (nextStart: string, nextEnd: string) => {
-    const times = timesFromInputs(entry.start, nextStart, nextEnd)
+  const saveTimes = (nextDate: string, nextStart: string, nextEnd: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+      setDate(dateKey(new Date(entry.start)))
+      return
+    }
+    const times = timesFromInputs(parseDateKey(nextDate).toISOString(), nextStart, nextEnd)
     if (!times) return
     if (times.start === entry.start && times.end === entry.end) return
     save(times)
@@ -418,6 +544,18 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
 
   const cell = (k: ColKey) => {
     switch (k) {
+      case 'date':
+        return (
+          <input
+            type="date"
+            className="inl mono"
+            aria-label="Date"
+            value={date}
+            style={{ width: '100%', maxWidth: 140, height: 32, padding: '0 4px', fontSize: 13, color: 'var(--text-2)' }}
+            onChange={(e) => setDate(e.target.value)}
+            onBlur={() => saveTimes(date, start, end)}
+          />
+        )
       case 'time':
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -426,9 +564,9 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
               className="inl mono"
               aria-label="Start time"
               value={start}
-              style={{ width: 120, flex: 'none', height: 32, padding: '0 4px', fontSize: 13, color: 'var(--text-2)' }}
+              style={{ flex: '0 1 120px', minWidth: 0, height: 32, padding: '0 4px', fontSize: 13, color: 'var(--text-2)' }}
               onChange={(e) => setStart(e.target.value)}
-              onBlur={() => saveTimes(start, end)}
+              onBlur={() => saveTimes(date, start, end)}
             />
             <span aria-hidden="true" className="muted">
               –
@@ -438,9 +576,9 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
               className="inl mono"
               aria-label="End time"
               value={end}
-              style={{ width: 120, flex: 'none', height: 32, padding: '0 4px', fontSize: 13, color: 'var(--text-2)' }}
+              style={{ flex: '0 1 120px', minWidth: 0, height: 32, padding: '0 4px', fontSize: 13, color: 'var(--text-2)' }}
               onChange={(e) => setEnd(e.target.value)}
-              onBlur={() => saveTimes(start, end)}
+              onBlur={() => saveTimes(date, start, end)}
             />
           </div>
         )

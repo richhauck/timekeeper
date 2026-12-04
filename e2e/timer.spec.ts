@@ -39,7 +39,7 @@ test('first run: create a project, track time with a tag, see the entry', async 
 
   await timer.getByRole('button', { name: 'Stop' }).click()
   await expect(timer.getByRole('button', { name: 'Start' })).toBeVisible()
-  const today = page.getByRole('group', { name: 'Today' })
+  const today = page.getByRole('region', { name: 'Latest entries' })
   await expect(today.getByText('Wireframes')).toBeVisible()
   await expect(today.getByRole('button', { name: 'Remove tag design' })).toBeVisible()
   // The timer bar clears for the next task.
@@ -57,7 +57,7 @@ test('edits an entry’s times, including one that runs past midnight', async ({
   )
   await nav(page, 'Timer').click()
 
-  const row = page.getByRole('group', { name: 'Today' }).locator('.table-row', { hasText: 'Design review' })
+  const row = page.getByRole('region', { name: 'Latest entries' }).locator('.table-row', { hasText: 'Design review' })
   await expect(row.getByText('1:00', { exact: true })).toBeVisible()
 
   // Each field saves on blur. Wait for the save before the next edit: the row
@@ -77,6 +77,17 @@ test('edits an entry’s times, including one that runs past midnight', async ({
   // The change was saved, not just shown.
   const saved = await page.evaluate(() => (window as unknown as WithApi).api.listEntries({ from: new Date(0).toISOString(), to: '9999-12-31T00:00:00.000Z' }))
   expect(Date.parse(saved[0].end!) - Date.parse(saved[0].start)).toBe(23 * 3600 * 1000)
+
+  // Changing the date moves the entry to that day, keeping its times.
+  const d = new Date()
+  d.setDate(d.getDate() - 3)
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  await row.getByLabel('Date').fill(key)
+  await row.getByLabel('Date').blur()
+  await expect(row.getByLabel('Date')).toHaveValue(key)
+  await expect(row.getByLabel('Start time')).toHaveValue('09:00')
+  const movedTo = await page.evaluate(() => (window as unknown as WithApi).api.listEntries({ from: new Date(0).toISOString(), to: '9999-12-31T00:00:00.000Z' }))
+  expect(new Date(movedTo[0].start).getDate()).toBe(d.getDate())
 })
 
 test('undo brings back a deleted entry, even after starting a new timer', async ({ launch }) => {
@@ -90,7 +101,7 @@ test('undo brings back a deleted entry, even after starting a new timer', async 
   )
   await nav(page, 'Timer').click()
 
-  const today = page.getByRole('group', { name: 'Today' })
+  const today = page.getByRole('region', { name: 'Latest entries' })
   await today.locator('.table-row', { hasText: 'Client call' }).getByRole('button', { name: 'Delete entry' }).click()
   const toast = page.getByRole('status').filter({ hasText: 'Entry deleted' })
   await expect(toast).toBeVisible()
@@ -106,6 +117,53 @@ test('undo brings back a deleted entry, even after starting a new timer', async 
   await expect(page.getByRole('status').filter({ hasText: /went wrong|constraint/i })).toHaveCount(0)
   // The new timer is still running.
   await expect(timer.getByRole('button', { name: 'Stop' })).toBeVisible()
+})
+
+test('entries sort by a clicked column and columns resize, and both are remembered', async ({ launch }) => {
+  const t = await launch()
+  const { page } = t
+  const projectId = await seedProject(t)
+  for (const [desc, h, m] of [['Bravo', 9, 0], ['Alpha', 10, 0], ['Charlie', 8, 0]] as const) {
+    await page.evaluate(
+      ([projectId, description, start, end]) => (window as unknown as WithApi).api.createEntry({ projectId, description, start, end, tagIds: [] }),
+      [projectId, desc, todayAt(h, 0), todayAt(h, m + 30)] as const
+    )
+  }
+  await nav(page, 'Timer').click()
+  const list = page.getByRole('region', { name: 'Latest entries' })
+  const descs = () => list.locator('.table-row').getByLabel('Description').allInnerTexts()
+
+  // Newest first by default.
+  await expect.poll(descs).toEqual(['Alpha', 'Bravo', 'Charlie'])
+  const descHead = list.getByRole('button', { name: /^Description and tags column/ })
+  await descHead.click()
+  await expect.poll(descs).toEqual(['Alpha', 'Bravo', 'Charlie'])
+  await expect(descHead).toHaveAccessibleName(/sorted A to Z/)
+  await descHead.click()
+  await expect.poll(descs).toEqual(['Charlie', 'Bravo', 'Alpha'])
+  await list.getByRole('button', { name: /^Time column/ }).click()
+  await expect.poll(descs).toEqual(['Charlie', 'Bravo', 'Alpha'])
+
+  // Drag the Date column's edge to widen it.
+  const dateHead = list.locator('.col-head').first()
+  const before = (await dateHead.boundingBox())!.width
+  const handle = list.getByRole('separator', { name: 'Resize Date column' })
+  const box = (await handle.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await dateHead.boundingBox())!.width - before)).toBe(60)
+
+  // Both survive leaving the view.
+  await nav(page, 'Reports').click()
+  await nav(page, 'Timer').click()
+  await expect.poll(descs).toEqual(['Charlie', 'Bravo', 'Alpha'])
+  await expect.poll(async () => Math.round((await dateHead.boundingBox())!.width - before)).toBe(60)
+
+  // Double-click resets the width.
+  await handle.dblclick()
+  await expect.poll(async () => Math.round((await dateHead.boundingBox())!.width)).toBe(Math.round(before))
 })
 
 test('a running timer survives quitting and relaunching', async ({ launch }) => {
