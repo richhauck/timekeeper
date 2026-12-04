@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { roundForSettings } from '@shared/rounding'
-import { addDays, dateKey, entrySeconds, formatClock, formatHM, parseDateKey, timesFromInputs, toTimeInput } from '@shared/time'
+import { addDays, dateKey, entrySeconds, formatClock, formatHM, parseDateKey, parseDuration, timesFromInputs, toTimeInput } from '@shared/time'
 import type { Entry } from '@shared/types'
 import { errorMessage, tagIdsForNames, useData, useNow } from '../data'
 import { ChevronDown, GripIcon, PlayIcon, StopIcon, TrashIcon } from '../components/Icons'
@@ -537,6 +537,15 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
     save(times)
   }
 
+  // A typed duration is rounded like any other entry, then the end time moves
+  // to match; the start stays put.
+  const saveDuration = (typed: number) => {
+    const rounded = roundForSettings(typed, settings)
+    const nextEnd = new Date(Date.parse(entry.start) + rounded * 1000).toISOString()
+    if (nextEnd === entry.end) return
+    save({ end: nextEnd })
+  }
+
   const project = projectById.get(entry.projectId)
   const client = project?.clientId != null ? clientById.get(project.clientId)?.name : 'No client'
   const tags = entry.tagIds.map((id) => tagById.get(id)?.name).filter((n): n is string => !!n)
@@ -610,11 +619,7 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
           </div>
         )
       case 'dur':
-        return (
-          <div className="mono" style={{ fontSize: 15, fontWeight: 500 }}>
-            {formatHM(roundForSettings(seconds, settings))}
-          </div>
-        )
+        return <DurationInput seconds={roundForSettings(seconds, settings)} onSave={saveDuration} />
     }
   }
 
@@ -629,5 +634,51 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
         <TrashIcon />
       </button>
     </div>
+  )
+}
+
+function DurationInput({ seconds, onSave }: { seconds: number; onSave(seconds: number): void }) {
+  const toast = useToast()
+  const shown = formatHM(seconds)
+  const [draft, setDraft] = useState(shown)
+  const cancelled = useRef(false)
+  useEffect(() => setDraft(shown), [shown])
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      className="inl mono"
+      aria-label="Duration"
+      title="Type a duration such as 1:30, 1.5 or 90m. It is rounded, and the end time moves to match."
+      value={draft}
+      spellCheck={false}
+      style={{ width: '100%', maxWidth: 88, height: 32, padding: '0 4px', fontSize: 15, fontWeight: 500, textAlign: 'right' }}
+      onFocus={(e) => {
+        cancelled.current = false
+        e.currentTarget.select()
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          cancelled.current = true
+          e.currentTarget.blur()
+        }
+      }}
+      onBlur={() => {
+        if (cancelled.current || draft.trim() === shown) {
+          setDraft(shown)
+          return
+        }
+        const parsed = parseDuration(draft)
+        setDraft(shown)
+        if (parsed == null) {
+          toast('Enter a duration such as 1:30, 1.5 or 90m.', { error: true })
+          return
+        }
+        onSave(parsed)
+      }}
+    />
   )
 }

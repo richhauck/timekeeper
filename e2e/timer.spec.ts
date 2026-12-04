@@ -58,21 +58,21 @@ test('edits an entry’s times, including one that runs past midnight', async ({
   await nav(page, 'Timer').click()
 
   const row = page.getByRole('region', { name: 'Latest entries' }).locator('.table-row', { hasText: 'Design review' })
-  await expect(row.getByText('1:00', { exact: true })).toBeVisible()
+  await expect(row.getByLabel('Duration')).toHaveValue('1:00')
 
   // Each field saves on blur. Wait for the save before the next edit: the row
   // reloads from the database when it lands, as it does for a person tabbing across.
   await row.getByLabel('Start time').fill('09:00')
   await row.getByLabel('Start time').blur()
-  await expect(row.getByText('2:00', { exact: true })).toBeVisible()
+  await expect(row.getByLabel('Duration')).toHaveValue('2:00')
   await row.getByLabel('End time').fill('10:30')
   await row.getByLabel('End time').blur()
-  await expect(row.getByText('1:30', { exact: true })).toBeVisible()
+  await expect(row.getByLabel('Duration')).toHaveValue('1:30')
 
   // An end earlier than the start means the entry ends the next day.
   await row.getByLabel('End time').fill('08:00')
   await row.getByLabel('End time').blur()
-  await expect(row.getByText('23:00', { exact: true })).toBeVisible()
+  await expect(row.getByLabel('Duration')).toHaveValue('23:00')
 
   // The change was saved, not just shown.
   const saved = await page.evaluate(() => (window as unknown as WithApi).api.listEntries({ from: new Date(0).toISOString(), to: '9999-12-31T00:00:00.000Z' }))
@@ -164,6 +164,45 @@ test('entries sort by a clicked column and columns resize, and both are remember
   // Double-click resets the width.
   await handle.dblclick()
   await expect.poll(async () => Math.round((await dateHead.boundingBox())!.width)).toBe(Math.round(before))
+})
+
+test('typing a duration rounds it and moves the end time', async ({ launch }) => {
+  const t = await launch()
+  const { page } = t
+  const projectId = await seedProject(t)
+  await page.evaluate(() => (window as unknown as WithApi).api.updateSettings({ roundingMinutes: 15, roundingMode: 'up' }))
+  await page.evaluate(
+    ([projectId, start, end]) => (window as unknown as WithApi).api.createEntry({ projectId, description: 'Planning', start, end, tagIds: [] }),
+    [projectId, todayAt(9, 0), todayAt(10, 0)] as const
+  )
+  await nav(page, 'Timer').click()
+  const row = page.getByRole('region', { name: 'Latest entries' }).locator('.table-row', { hasText: 'Planning' })
+  const duration = row.getByLabel('Duration')
+  await expect(duration).toHaveValue('1:00')
+
+  // 1:20 rounds up to 1:30; the start stays, the end moves.
+  await duration.fill('1:20')
+  await duration.press('Enter')
+  await expect(duration).toHaveValue('1:30')
+  await expect(row.getByLabel('Start time')).toHaveValue('09:00')
+  await expect(row.getByLabel('End time')).toHaveValue('10:30')
+
+  // Other formats work too.
+  await duration.fill('2h')
+  await duration.press('Enter')
+  await expect(row.getByLabel('End time')).toHaveValue('11:00')
+
+  // Nonsense is rejected and the old value comes back.
+  await duration.fill('soon')
+  await duration.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: 'Enter a duration' })).toBeVisible()
+  await expect(duration).toHaveValue('2:00')
+
+  // Escape cancels an edit.
+  await duration.fill('3:00')
+  await duration.press('Escape')
+  await expect(duration).toHaveValue('2:00')
+  await expect(row.getByLabel('End time')).toHaveValue('11:00')
 })
 
 test('a running timer survives quitting and relaunching', async ({ launch }) => {
