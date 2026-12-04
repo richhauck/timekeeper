@@ -636,6 +636,82 @@ button:disabled {
   gap: 6px;
 }
 
+.col-head {
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
+
+.col-head .col-handle {
+  flex: 1;
+}
+
+.col-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sort-ind {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.col-handle:hover .sort-ind,
+.col-handle:focus-visible .sort-ind {
+  opacity: 0.45;
+}
+
+.sort-ind.on {
+  opacity: 1;
+  color: var(--text);
+}
+
+.sort-ind.asc {
+  transform: rotate(180deg);
+}
+
+/* Sits in the 16px gap to the right of the header cell. */
+.col-resize {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -12px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.col-resize::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+  transition: background 0.12s ease;
+}
+
+.col-resize:hover::after,
+.col-resize:focus-visible::after,
+.col-resizing .col-resize:active::after {
+  background: var(--accent);
+}
+
+.col-resize:focus-visible {
+  outline: none;
+}
+
+body.col-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .col-handle.dragging {
   background: var(--accent-soft);
 }
@@ -676,18 +752,6 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-}
-
-.day-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 80px 6px 20px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
 }
 
 .empty {
