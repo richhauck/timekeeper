@@ -5,6 +5,7 @@ import type { Entry } from '@shared/types'
 import { errorMessage, tagIdsForNames, useData, useNow } from '../data'
 import { ChevronDown, GripIcon, PlayIcon, StopIcon, TrashIcon } from '../components/Icons'
 import { ProjectSelect } from '../components/ProjectSelect'
+import { NewProjectDialog } from '../components/NewProjectDialog'
 import { TagInput } from '../components/TagInput'
 import { AutoTextarea, DescriptionField } from '../components/DescriptionInput'
 import { useToast } from '../components/Toast'
@@ -42,6 +43,7 @@ function TimerBar() {
   const [description, setDescription] = useState('')
   const [tags, setTags] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [addingProject, setAddingProject] = useState(false)
   const runningId = running?.id ?? null
 
   // Mirror the running entry; when idle, default to the most recently used project.
@@ -116,6 +118,7 @@ function TimerBar() {
                 setProjectId(id)
                 update({ projectId: id })
               }}
+              onAddNew={() => setAddingProject(true)}
             />
           </div>
         </div>
@@ -184,6 +187,16 @@ function TimerBar() {
           </button>
         </div>
       </div>
+      {addingProject && (
+        <NewProjectDialog
+          onClose={() => setAddingProject(false)}
+          onCreated={(p) => {
+            setAddingProject(false)
+            setProjectId(p.id)
+            update({ projectId: p.id })
+          }}
+        />
+      )}
     </section>
   )
 }
