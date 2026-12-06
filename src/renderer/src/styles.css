@@ -381,6 +381,61 @@ button:disabled {
   border-radius: 50%;
 }
 
+/* Reports period navigator: chevrons + label in one rounded box. The reset
+   button sits outside the flow so showing it never shifts the box. */
+.period-nav-wrap {
+  position: relative;
+}
+
+.period-nav {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--segment);
+}
+
+.period-nav button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: var(--surface);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.period-nav button:hover {
+  background: var(--surface-2);
+}
+
+.period-nav-label {
+  min-width: 220px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.period-nav-reset {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.period-nav-reset:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent);
+}
+
 .btn.link {
   border: none;
   background: transparent;
@@ -540,6 +595,14 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.segmented button:not([aria-pressed="true"]):not([aria-selected="true"]) {
+  color: var(--text-2);
+}
+
+.segmented button:hover:not([aria-pressed="true"]):not([aria-selected="true"]) {
+  color: var(--text);
 }
 
 .segmented button[aria-pressed="true"],

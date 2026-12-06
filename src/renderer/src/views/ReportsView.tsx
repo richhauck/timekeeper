@@ -60,16 +60,18 @@ export function ReportsView({ onGoToSettings }: { onGoToSettings(): void }) {
             </button>
           ))}
         </div>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <button type="button" className="btn round" aria-label="Previous period" onClick={() => setAnchor((a) => shiftPeriod(period, a, -1))}>
-            <ChevronLeft />
-          </button>
-          <span style={{ minWidth: 230, textAlign: 'center', fontSize: 15, fontWeight: 600 }}>{label}</span>
-          <button type="button" className="btn round" aria-label="Next period" onClick={() => setAnchor((a) => shiftPeriod(period, a, 1))}>
-            <ChevronRight />
-          </button>
+        <div className="period-nav-wrap">
+          <div className="period-nav">
+            <button type="button" aria-label="Previous period" onClick={() => setAnchor((a) => shiftPeriod(period, a, -1))}>
+              <ChevronLeft />
+            </button>
+            <span className="period-nav-label">{label}</span>
+            <button type="button" aria-label="Next period" onClick={() => setAnchor((a) => shiftPeriod(period, a, 1))}>
+              <ChevronRight />
+            </button>
+          </div>
           {!isCurrent && (
-            <button type="button" className="btn sm" style={{ marginLeft: 6 }} onClick={() => setAnchor(new Date())}>
+            <button type="button" className="btn sm period-nav-reset" onClick={() => setAnchor(new Date())}>
               {period === 'day' ? 'Today' : period === 'month' ? 'This month' : 'This year'}
             </button>
           )}
