@@ -12,7 +12,7 @@ const methods = [
   'createClient', 'updateClient', 'deleteClient',
   'createProject', 'updateProject', 'deleteProject',
   'createTag', 'renameTag', 'deleteTag',
-  'listEntries', 'getRunning', 'startTimer', 'stopTimer', 'updateRunning',
+  'listEntries', 'getRunning', 'startTimer', 'pauseTimer', 'getPauseState', 'stopTimer', 'updateRunning',
   'createEntry', 'updateEntry', 'deleteEntry', 'restoreEntry', 'tagUsage',
   'exportExcel', 'previewExport', 'backupDatabase', 'showDatabaseInFolder',
   'getIdlePrompt', 'resolveIdle'

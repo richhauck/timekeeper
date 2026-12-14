@@ -98,6 +98,21 @@ export interface EntryQuery {
   limit?: number
 }
 
+/** A paused timer: its last stretch is already saved as an entry, and resuming starts a new one. */
+export interface PausedTimer {
+  /** The entry that ended when the timer was paused */
+  entryId: number
+  projectId: number
+  description: string
+  tagIds: number[]
+}
+
+export interface PauseState {
+  paused: PausedTimer | null
+  /** Seconds tracked before the last pause, to add to the running clock */
+  carriedSeconds: number
+}
+
 export type IdleChoice = 'keep' | 'discard' | 'discard-stop'
 
 export interface IdlePrompt {
@@ -159,7 +174,10 @@ export interface Api {
 
   listEntries(query: EntryQuery): Promise<Entry[]>
   getRunning(): Promise<Entry | null>
-  startTimer(input: { projectId: number; description: string; tagIds: number[] }): Promise<Entry>
+  /** `resume` continues the clock of a paused timer. */
+  startTimer(input: { projectId: number; description: string; tagIds: number[]; resume?: boolean }): Promise<Entry>
+  pauseTimer(): Promise<void>
+  getPauseState(): Promise<PauseState>
   stopTimer(): Promise<Entry | null>
   updateRunning(patch: { projectId?: number; description?: string; tagIds?: number[] }): Promise<Entry | null>
   createEntry(input: EntryInput): Promise<Entry>

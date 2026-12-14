@@ -73,14 +73,14 @@ function MainApp() {
 }
 
 function RunningStatus({ onOpen }: { onOpen(): void }) {
-  const { running, labelFor, projectById } = useData()
+  const { running, pause, labelFor, projectById } = useData()
   const now = useNow(1000, !!running)
   if (!running) return null
   return (
     <button type="button" className="navlink nav-status" onClick={onOpen} title="Go to the timer">
       <span className="dot" style={{ background: projectById.get(running.projectId)?.color }} />
       <span className="ellipsis" style={{ maxWidth: 220 }}>{labelFor(running.projectId)}</span>
-      <span className="mono">{formatClock(entrySeconds(running.start, null, now))}</span>
+      <span className="mono">{formatClock(pause.carriedSeconds + entrySeconds(running.start, null, now))}</span>
     </button>
   )
 }

@@ -17,16 +17,17 @@ import {
 import { markdownToPlain } from '@shared/markdown'
 import { projectLabel } from '@shared/reports'
 import { entrySeconds, formatClock } from '@shared/time'
-import type { AppInfo, Entry, ExportRequest, IdleChoice, IdlePrompt, Settings } from '@shared/types'
+import type { Api, AppInfo, Entry, ExportRequest, IdleChoice, IdlePrompt, Settings } from '@shared/types'
 import { Store, UserError } from './db'
 import { buildWorkbook, exportRange, selectExportEntries } from './export'
 import { IdleMonitor } from './idle'
-import { applyIdleChoice, lastSeenForRecovery, recordHeartbeat } from './session'
+import { applyIdleChoice, lastSeenForRecovery, PauseTracker, recordHeartbeat } from './session'
 
 const isMac = process.platform === 'darwin'
 const isLinux = process.platform === 'linux'
 
 let store: Store
+let pauses: PauseTracker
 let settings: Settings
 let mainWindow: BrowserWindow | null = null
 let promptWindow: BrowserWindow | null = null
@@ -84,6 +85,7 @@ async function start(): Promise<void> {
 
   const dbFile = process.env.TIMEKEEPER_DB ?? path.join(app.getPath('userData'), 'timekeeper.db')
   store = await Store.open(dbFile, path.join(appRoot(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'))
+  pauses = new PauseTracker(store)
   settings = store.getSettings()
   applySettings(settings)
 
@@ -219,6 +221,7 @@ function broadcast(channel: string, payload?: unknown): void {
 }
 
 function dataChanged(): void {
+  pauses.state() // drops a paused timer that another one replaced
   broadcast('data-changed')
   updateTray()
 }
@@ -372,7 +375,7 @@ function createTray(): void {
 function updateTrayClock(): void {
   if (!tray) return
   const running = store.getRunning()
-  const text = running ? formatClock(entrySeconds(running.start, null)) : ''
+  const text = running ? formatClock(pauses.state().carriedSeconds + entrySeconds(running.start, null)) : ''
   if (isMac) tray.setTitle(running ? ` ${text.slice(0, 5)}` : '')
   tray.setToolTip(running ? `Timekeeper: ${describeEntry(running).label} · ${text}` : 'Timekeeper: no timer running')
 }
@@ -401,7 +404,7 @@ function updateTray(): void {
       }
     })
   } else {
-    template.push({ label: 'No timer running', enabled: false })
+    template.push({ label: pauses.state().paused ? 'Timer paused' : 'No timer running', enabled: false })
   }
   template.push({
     label: running ? 'Switch to project' : 'Start timer on',
@@ -504,14 +507,21 @@ function registerIpc(): void {
   handle('listEntries', (q) => store.listEntries(q as never))
   handle('tagUsage', (q) => store.tagUsage(q as never))
   handle('getRunning', () => store.getRunning())
-  handle('startTimer', (input) => {
+  handle('startTimer', ({ resume, ...input }: Parameters<Api['startTimer']>[0]) => {
     idle.reset()
-    const e = store.startTimer(input as never)
+    if (!resume) pauses.clear()
+    const e = resume ? pauses.resume(input) : store.startTimer(input)
     store.setMeta('lastSeen', String(Date.now()))
     return e
   }, true)
+  handle('getPauseState', () => pauses.state())
+  handle('pauseTimer', () => {
+    idle.reset()
+    pauses.pause()
+  }, true)
   handle('stopTimer', () => {
     idle.reset()
+    pauses.clear()
     return store.stopTimer()
   }, true)
   handle('updateRunning', (patch: { projectId?: number; description?: string; tagIds?: number[] }) => {

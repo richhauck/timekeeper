@@ -101,6 +101,11 @@ export const PlayIcon = () => (
     <path d="M2 1l11 6-11 6z" fill="currentColor" />
   </svg>
 )
+export const PauseIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+    <path d="M2 1h3.5v12H2zM8.5 1H12v12H8.5z" fill="currentColor" />
+  </svg>
+)
 export const StopIcon = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
     <rect width="14" height="14" rx="2" fill="currentColor" />
