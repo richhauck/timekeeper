@@ -222,3 +222,45 @@ test('a running timer survives quitting and relaunching', async ({ launch }) => 
   await expect(timer2.getByLabel('What are you working on?')).toHaveValue('Long task')
   await expect(timer2.getByText(/^00:00:\d\d$/)).not.toHaveText('00:00:00')
 })
+
+test('pauses and resumes the timer', async ({ launch }) => {
+  const t = await launch()
+  const { page } = t
+  await seedProject(t)
+  await nav(page, 'Timer').click()
+  const timer = page.getByRole('region', { name: 'Timer' })
+  const button = (name: string) => timer.getByRole('button', { name, exact: true })
+  await expect(button('Pause')).toHaveCount(0)
+  await timer.getByLabel('What are you working on?').fill('Deep work')
+  await button('Start').click()
+  await expect(timer.getByText('00:00:02')).toBeVisible()
+  await button('Pause').click()
+
+  // Paused: the clock holds, the details stay, and nothing is running.
+  await expect(button('Resume')).toBeVisible()
+  await expect(button('Stop')).toBeVisible()
+  const clock = timer.getByText(/^\d\d:\d\d:\d\d$/)
+  const held = await clock.textContent()
+  await page.waitForTimeout(1500)
+  await expect(clock).toHaveText(held!)
+  expect(await page.evaluate(() => (window as unknown as WithApi).api.getRunning())).toBeNull()
+
+  // Still paused after visiting another view.
+  await nav(page, 'Reports').click()
+  await nav(page, 'Timer').click()
+  await expect(clock).toHaveText(held!)
+  await expect(timer.getByLabel('What are you working on?')).toHaveValue('Deep work')
+
+  // Resuming continues the clock in a new entry.
+  await button('Resume').click()
+  await expect(button('Pause')).toBeVisible()
+  expect((await clock.textContent())! >= held!).toBe(true)
+  await button('Pause').click()
+  await button('Stop').click()
+  await expect(button('Start')).toBeVisible()
+  await expect(clock).toHaveText('00:00:00')
+  await expect(timer.getByLabel('What are you working on?')).toHaveValue('')
+  const entries = await page.evaluate(() => (window as unknown as WithApi).api.listEntries({ from: new Date(0).toISOString(), to: '9999-12-31T00:00:00.000Z' }))
+  expect(entries.map((e) => e.description)).toEqual(['Deep work', 'Deep work'])
+  expect(entries.every((e) => e.end !== null)).toBe(true)
+})

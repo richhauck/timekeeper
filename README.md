@@ -2,7 +2,7 @@
 
 A cross-platform desktop app (Windows, macOS, Linux) for tracking work time against project codes.
 
-- **Timer** with a project, description and tags. Starting a new timer stops the running one.
+- **Timer** with a project, description and tags. Starting a new timer stops the running one. Pausing saves the time so far as an entry; resuming continues in a new one.
 - **Projects, clients and tags.** Each project has a code, a name, an optional client and a color picked from a color picker, presets or a hex value.
 - **Rounding** per entry, to the nearest 15 minutes by default. Change the increment (off, 1, 5, 6, 10, 15, 30 min) and the mode (nearest, always up, always down) in Settings. Exact start and end times are always stored, so changing the setting re-rounds past entries.
 - **Inline editing** of entries on the Timer screen, with delete and **Undo**. The entry table's columns can be dragged into a new order.

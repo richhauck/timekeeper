@@ -3,7 +3,7 @@ import { roundForSettings } from '@shared/rounding'
 import { addDays, dateKey, entrySeconds, formatClock, formatHM, parseDateKey, parseDuration, timesFromInputs, toTimeInput } from '@shared/time'
 import type { Entry } from '@shared/types'
 import { errorMessage, tagIdsForNames, useData, useNow } from '../data'
-import { ChevronDown, GripIcon, PlayIcon, StopIcon, TrashIcon } from '../components/Icons'
+import { ChevronDown, GripIcon, PauseIcon, PlayIcon, StopIcon, TrashIcon } from '../components/Icons'
 import { ProjectSelect } from '../components/ProjectSelect'
 import { NewProjectDialog } from '../components/NewProjectDialog'
 import { TagInput } from '../components/TagInput'
@@ -36,7 +36,8 @@ export function TimerView({ onGoToProjects }: { onGoToProjects(): void }) {
 // ---------------------------------------------------------------- timer bar
 
 function TimerBar() {
-  const { running, catalog, tagById } = useData()
+  const { running, pause, catalog, tagById } = useData()
+  const { paused } = pause
   const toast = useToast()
   const now = useNow(1000, !!running)
   const [projectId, setProjectId] = useState<number | null>(null)
@@ -46,19 +47,20 @@ function TimerBar() {
   const [addingProject, setAddingProject] = useState(false)
   const runningId = running?.id ?? null
 
-  // Mirror the running entry; when idle, default to the most recently used project.
+  // Mirror the running or paused entry; when idle, default to the most recently used project.
   useEffect(() => {
-    if (running) {
-      setProjectId(running.projectId)
-      setDescription(running.description)
-      setTags(running.tagIds.map((id) => tagById.get(id)?.name).filter((n): n is string => !!n))
+    const current = running ?? paused
+    if (current) {
+      setProjectId(current.projectId)
+      setDescription(current.description)
+      setTags(current.tagIds.map((id) => tagById.get(id)?.name).filter((n): n is string => !!n))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runningId, running?.projectId, running?.description, running?.tagIds.join(',')])
+  }, [runningId, running?.projectId, running?.description, running?.tagIds.join(','), paused?.entryId])
 
   useEffect(() => {
     if (projectId == null || !catalog.projects.some((p) => p.id === projectId && !p.archived)) {
-      if (running) return
+      if (running || (paused && projectId == null)) return
       window.api
         .listEntries({ from: addDays(new Date(), -60).toISOString(), to: addDays(new Date(), 1).toISOString() })
         .then((list) => {
@@ -66,7 +68,7 @@ function TimerBar() {
           setProjectId(recent?.projectId ?? catalog.projects.find((p) => !p.archived)?.id ?? null)
         })
     }
-  }, [catalog.projects, projectId, running])
+  }, [catalog.projects, projectId, running, paused])
 
   const update = async (patch: { projectId?: number; description?: string; tagIds?: number[] }) => {
     if (!running) return
@@ -77,18 +79,10 @@ function TimerBar() {
     }
   }
 
-  const toggle = async () => {
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
     try {
-      if (running) {
-        await window.api.stopTimer()
-        setDescription('')
-        setTags([])
-      } else {
-        if (projectId == null) return
-        const tagIds = await tagIdsForNames(tags, catalog.tags)
-        await window.api.startTimer({ projectId, description, tagIds })
-      }
+      await action()
     } catch (err) {
       toast(errorMessage(err), { error: true })
     } finally {
@@ -96,7 +90,22 @@ function TimerBar() {
     }
   }
 
-  const elapsed = running ? entrySeconds(running.start, null, now) : 0
+  // Starts a new timer, or resumes the paused one.
+  const start = () =>
+    run(async () => {
+      if (projectId == null) return
+      const tagIds = await tagIdsForNames(tags, catalog.tags)
+      await window.api.startTimer({ projectId, description, tagIds, resume: !!paused })
+    })
+
+  const stop = () =>
+    run(async () => {
+      await window.api.stopTimer()
+      setDescription('')
+      setTags([])
+    })
+
+  const elapsed = pause.carriedSeconds + (running ? entrySeconds(running.start, null, now) : 0)
   const project = projectId != null ? catalog.projects.find((p) => p.id === projectId) : undefined
   const client = project?.clientId != null ? catalog.clients.find((c) => c.id === project.clientId)?.name : undefined
 
@@ -141,7 +150,7 @@ function TimerBar() {
             onBlur={() => running && description !== running.description && update({ description })}
             onSubmit={() => {
               if (running) update({ description })
-              else toggle()
+              else start()
             }}
           />
         </div>
@@ -166,25 +175,25 @@ function TimerBar() {
               {formatClock(elapsed)}
             </p>
           </div>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || (!running && projectId == null)}
-            onClick={toggle}
-            style={{
-              minWidth: 120,
-              height: 48,
-              border: 'none',
-              borderRadius: 10,
-              background: running ? 'var(--danger-btn)' : 'var(--start-btn)',
-              color: '#fff',
-              fontSize: 15,
-              fontWeight: 600
-            }}
-          >
-            {running ? <StopIcon /> : <PlayIcon />}
-            {running ? 'Stop' : 'Start'}
-          </button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            {running ? (
+              <button type="button" className="btn timer-btn" disabled={busy} onClick={() => run(() => window.api.pauseTimer())}>
+                <PauseIcon />
+                Pause
+              </button>
+            ) : (
+              <button type="button" className="btn timer-btn start" disabled={busy || projectId == null} onClick={start}>
+                <PlayIcon />
+                {paused ? 'Resume' : 'Start'}
+              </button>
+            )}
+            {(running || paused) && (
+              <button type="button" className="btn timer-btn stop" disabled={busy} onClick={stop}>
+                <StopIcon />
+                Stop
+              </button>
+            )}
+          </div>
         </div>
       </div>
       {addingProject && (

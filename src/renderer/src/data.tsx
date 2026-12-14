@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { projectLabel } from '@shared/reports'
-import { DEFAULT_SETTINGS, type Catalog, type Client, type Entry, type Project, type Settings, type Tag } from '@shared/types'
+import { DEFAULT_SETTINGS, type Catalog, type Client, type Entry, type PauseState, type Project, type Settings, type Tag } from '@shared/types'
 
 interface DataState {
   ready: boolean
   catalog: Catalog
   settings: Settings
   running: Entry | null
+  pause: PauseState
   /** Increments whenever the main process reports a change; views refetch on it. */
   version: number
   refresh(): Promise<void>
@@ -23,13 +24,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [catalog, setCatalog] = useState<Catalog>({ clients: [], projects: [], tags: [] })
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [running, setRunning] = useState<Entry | null>(null)
+  const [pause, setPause] = useState<PauseState>({ paused: null, carriedSeconds: 0 })
   const [version, setVersion] = useState(0)
 
   const refresh = useCallback(async () => {
-    const [c, s, r] = await Promise.all([window.api.getCatalog(), window.api.getSettings(), window.api.getRunning()])
+    const [c, s, r, p] = await Promise.all([window.api.getCatalog(), window.api.getSettings(), window.api.getRunning(), window.api.getPauseState()])
     setCatalog(c)
     setSettings(s)
     setRunning(r)
+    setPause(p)
     setVersion((v) => v + 1)
     setReady(true)
   }, [])
@@ -48,6 +51,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       catalog,
       settings,
       running,
+      pause,
       version,
       refresh,
       projectById,
@@ -58,7 +62,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         return p ? projectLabel(p.code, p.name) : 'Deleted project'
       }
     }
-  }, [ready, catalog, settings, running, version, refresh])
+  }, [ready, catalog, settings, running, pause, version, refresh])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

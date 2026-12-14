@@ -121,12 +121,16 @@ button:disabled {
 /* ---------- shell ---------- */
 
 .app {
+  --topnav-h: 61px; /* 8px padding ×2 + 44px nav items + 1px border */
   min-height: 100%;
   display: flex;
   flex-direction: column;
 }
 
 .topnav {
+  position: sticky;
+  top: 0;
+  z-index: 30; /* above page content, below popovers (40) and dialogs (50) */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -266,7 +270,7 @@ button:disabled {
 
 .settings-nav {
   position: sticky;
-  top: 24px;
+  top: calc(var(--topnav-h) + 24px);
   padding-top: 52px;
 }
 
@@ -373,6 +377,28 @@ button:disabled {
   border-color: var(--danger-btn);
   color: #fff;
   font-weight: 600;
+}
+
+.btn.timer-btn {
+  min-width: 120px;
+  height: 48px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.btn.timer-btn.start,
+.btn.timer-btn.start:hover:not(:disabled) {
+  border: none;
+  background: var(--start-btn);
+  color: #fff;
+}
+
+.btn.timer-btn.stop,
+.btn.timer-btn.stop:hover:not(:disabled) {
+  border: none;
+  background: var(--danger-btn);
+  color: #fff;
 }
 
 .btn.round {
