@@ -384,6 +384,14 @@ function EntriesSection() {
     }
   }
 
+  const resume = async (e: Entry) => {
+    try {
+      await window.api.continueEntry(e.id)
+    } catch (err) {
+      toast(errorMessage(err), { error: true })
+    }
+  }
+
   const addManual = async () => {
     const projectId = finished[0]?.projectId ?? running?.projectId ?? catalog.projects.find((p) => !p.archived)?.id
     if (projectId == null) {
@@ -406,9 +414,9 @@ function EntriesSection() {
     if (w !== undefined) return `${w}px`
     return c.flex ? `minmax(${c.base}px, ${c.flex}fr)` : `${c.base}px`
   }
-  const gridCols = order.map(colWidth).join(' ') + ' 44px'
-  // Row padding (20 + 20), a 16px gap after each column, and the 44px delete column.
-  const minWidth = order.reduce((sum, k) => sum + (widths[k] ?? COLS[k].base) + 16, 40 + 44)
+  const gridCols = order.map(colWidth).join(' ') + ' 36px 44px'
+  // Row padding (20 + 20), a 16px gap after each column, and the 36px play and 44px delete columns.
+  const minWidth = order.reduce((sum, k) => sum + (widths[k] ?? COLS[k].base) + 16, 40 + 36 + 16 + 44)
 
   return (
     <section aria-labelledby="entries-h" className="card" style={{ overflow: 'hidden' }}>
@@ -502,9 +510,10 @@ function EntriesSection() {
               )
             })}
             <span />
+            <span />
           </div>
           {sorted.map((e) => (
-            <EntryRow key={e.id} entry={e} order={order} gridCols={gridCols} onDelete={() => remove(e)} />
+            <EntryRow key={e.id} entry={e} order={order} gridCols={gridCols} onResume={() => resume(e)} onDelete={() => remove(e)} />
           ))}
           {finished.length === 0 && (
             <p className="empty" style={{ margin: 0 }}>
@@ -524,7 +533,7 @@ function EntriesSection() {
   )
 }
 
-function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: ColKey[]; gridCols: string; onDelete(): void }) {
+function EntryRow({ entry, order, gridCols, onResume, onDelete }: { entry: Entry; order: ColKey[]; gridCols: string; onResume(): void; onDelete(): void }) {
   const { settings, catalog, tagById, projectById, clientById } = useData()
   const toast = useToast()
   const [date, setDate] = useState(dateKey(new Date(entry.start)))
@@ -652,6 +661,9 @@ function EntryRow({ entry, order, gridCols, onDelete }: { entry: Entry; order: C
           {cell(k)}
         </div>
       ))}
+      <button type="button" className="icon-btn play" aria-label="Resume entry" title="Resume entry" onClick={onResume}>
+        <PlayIcon />
+      </button>
       <button type="button" className="icon-btn del" aria-label="Delete entry" title="Delete entry" onClick={onDelete}>
         <TrashIcon />
       </button>

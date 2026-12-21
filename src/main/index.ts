@@ -514,6 +514,12 @@ function registerIpc(): void {
     store.setMeta('lastSeen', String(Date.now()))
     return e
   }, true)
+  handle('continueEntry', (id: number) => {
+    idle.reset()
+    const e = pauses.continueEntry(id)
+    store.setMeta('lastSeen', String(Date.now()))
+    return e
+  }, true)
   handle('getPauseState', () => pauses.state())
   handle('pauseTimer', () => {
     idle.reset()

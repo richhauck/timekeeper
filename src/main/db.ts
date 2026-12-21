@@ -86,6 +86,11 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE time_entries_new RENAME TO time_entries;
   CREATE INDEX time_entries_start ON time_entries (start_utc);
   CREATE INDEX time_entries_end ON time_entries (end_utc);
+  `,
+  // 3: a running entry can be more time for a finished one. When it stops, its
+  // time is added to that entry and the running row goes away.
+  `
+  ALTER TABLE time_entries ADD COLUMN continues_id INTEGER REFERENCES time_entries(id) ON DELETE SET NULL;
   `
 ]
 
@@ -406,12 +411,16 @@ export class Store {
     return row ? this.withTags([row])[0] : null
   }
 
-  /** Stop any running timer at `at` and start a new one. */
-  startTimer(input: { projectId: number; description: string; tagIds: number[] }, at: string = nowIso()): Entry {
+  /**
+   * Stop any running timer at `at` and start a new one. With `continuesId`, the
+   * new time is added to that finished entry when the timer stops.
+   */
+  startTimer(input: { projectId: number; description: string; tagIds: number[]; continuesId?: number | null }, at: string = nowIso()): Entry {
     this.project(input.projectId)
     return this.tx(() => {
-      this.run('UPDATE time_entries SET end_utc = ?, updated_at = ? WHERE end_utc IS NULL', [at, at])
+      this.finishRunning(at)
       this.insertEntry({ projectId: input.projectId, description: input.description, start: at, end: null, tagIds: input.tagIds })
+      if (input.continuesId != null) this.run('UPDATE time_entries SET continues_id = ? WHERE id = ?', [input.continuesId, this.lastEntryId])
       return this.entry(this.lastEntryId)!
     })
   }
@@ -425,9 +434,32 @@ export class Store {
       // so it rounds up to a full increment like any other short entry.
       const minEnd = new Date(Date.parse(running.start) + 1000).toISOString()
       const end = at < minEnd ? minEnd : at
-      this.run('UPDATE time_entries SET end_utc = ?, updated_at = ? WHERE id = ?', [end, nowIso(), running.id])
-      return this.entry(running.id)
+      this.finishRunning(end)
+      return this.entry(running.continuesId ?? running.id)
     })
+  }
+
+  /**
+   * End the running entry at `at`. If it continues a finished entry, that
+   * entry's end moves later by the time tracked and the running row is removed.
+   * Call inside a transaction.
+   */
+  private finishRunning(at: string): void {
+    const running = this.getRunning()
+    if (!running) return
+    const source = running.continuesId != null ? this.entry(running.continuesId) : null
+    if (!source?.end) {
+      this.run('UPDATE time_entries SET end_utc = ?, continues_id = NULL, updated_at = ? WHERE id = ?', [at, nowIso(), running.id])
+      return
+    }
+    const added = Math.max(0, Date.parse(at) - Date.parse(running.start))
+    this.run('UPDATE time_entries SET end_utc = ?, idle_seconds = ?, updated_at = ? WHERE id = ?', [
+      new Date(Date.parse(source.end) + added).toISOString(),
+      source.idleSeconds + running.idleSeconds,
+      nowIso(),
+      source.id
+    ])
+    this.run('DELETE FROM time_entries WHERE id = ?', [running.id])
   }
 
   createEntry(input: EntryInput): Entry {
@@ -446,7 +478,7 @@ export class Store {
       throw new UserError("That entry's project was deleted, so it can't be restored.")
     }
     return this.tx(() => {
-      if (e.end === null) this.run('UPDATE time_entries SET end_utc = ? WHERE end_utc IS NULL', [nowIso()])
+      if (e.end === null) this.finishRunning(nowIso())
       this.run(
         'INSERT INTO time_entries (id, project_id, description, start_utc, end_utc, idle_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [e.id, e.projectId, e.description, e.start, e.end, e.idleSeconds, e.createdAt, nowIso()]
@@ -480,6 +512,13 @@ export class Store {
         [next.projectId, next.description.trim(), next.start, next.end, next.idleSeconds, nowIso(), id]
       )
       if (patch.tagIds) this.setTags(id, patch.tagIds)
+      // A running entry and the one it continues are the same session: keep their details alike.
+      const running = this.getRunning()
+      const twin = running?.continuesId == null ? null : running.id === id ? running.continuesId : running.continuesId === id ? running.id : null
+      if (twin != null) {
+        this.run('UPDATE time_entries SET project_id = ?, description = ?, updated_at = ? WHERE id = ?', [next.projectId, next.description.trim(), nowIso(), twin])
+        if (patch.tagIds) this.setTags(twin, patch.tagIds)
+      }
       return this.entry(id)!
     })
   }
@@ -517,6 +556,7 @@ export class Store {
       end: r.end_utc,
       idleSeconds: r.idle_seconds,
       tagIds: map.get(r.id) ?? [],
+      continuesId: r.continues_id,
       createdAt: r.created_at,
       updatedAt: r.updated_at
     }))
@@ -540,6 +580,7 @@ interface EntryRow {
   start_utc: string
   end_utc: string | null
   idle_seconds: number
+  continues_id: number | null
   created_at: string
   updated_at: string
 }

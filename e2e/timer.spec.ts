@@ -264,3 +264,35 @@ test('pauses and resumes the timer', async ({ launch }) => {
   expect(entries.map((e) => e.description)).toEqual(['Deep work', 'Deep work'])
   expect(entries.every((e) => e.end !== null)).toBe(true)
 })
+
+test('the play button on a past entry adds time to it', async ({ launch }) => {
+  const t = await launch()
+  const { page } = t
+  const projectId = await seedProject(t)
+  await page.evaluate(
+    async ([projectId, start, end]) => {
+      const { api } = window as unknown as WithApi
+      const tag = await api.createTag('design')
+      await api.createEntry({ projectId, description: 'Client call', start, end, tagIds: [tag.id] })
+    },
+    [projectId, todayAt(9, 0), todayAt(9, 45)] as const
+  )
+  await nav(page, 'Timer').click()
+  const row = page.getByRole('region', { name: 'Latest entries' }).locator('.table-row', { hasText: 'Client call' })
+  await row.getByRole('button', { name: 'Resume entry' }).click()
+
+  const timer = page.getByRole('region', { name: 'Timer' })
+  await expect(timer.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(timer.getByLabel('What are you working on?')).toHaveValue('Client call')
+  await expect(timer.getByRole('button', { name: 'Remove tag design' })).toBeVisible()
+  // The clock carries on from the entry's 45 minutes.
+  await expect(timer.getByText(/^00:45:0[1-9]$/)).toBeVisible()
+
+  await timer.getByRole('button', { name: 'Stop' }).click()
+  await expect(timer.getByRole('button', { name: 'Start' })).toBeVisible()
+  const entries = await page.evaluate(() => (window as unknown as WithApi).api.listEntries({ from: new Date(0).toISOString(), to: '9999-12-31T00:00:00.000Z' }))
+  expect(entries).toHaveLength(1)
+  expect(entries[0].start).toBe(todayAt(9, 0))
+  expect(Date.parse(entries[0].end!)).toBeGreaterThan(Date.parse(todayAt(9, 45)))
+  await expect(row).toHaveCount(1)
+})

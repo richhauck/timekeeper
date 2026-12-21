@@ -60,6 +60,8 @@ export interface Entry {
   /** Idle seconds the user chose to keep inside this entry */
   idleSeconds: number
   tagIds: number[]
+  /** On a running entry: the finished entry its time will be added to */
+  continuesId?: number | null
   createdAt: string
   updatedAt: string
 }
@@ -176,6 +178,8 @@ export interface Api {
   getRunning(): Promise<Entry | null>
   /** `resume` continues the clock of a paused timer. */
   startTimer(input: { projectId: number; description: string; tagIds: number[]; resume?: boolean }): Promise<Entry>
+  /** Start the timer on a finished entry. The time is added to that entry when the timer pauses or stops. */
+  continueEntry(id: number): Promise<Entry>
   pauseTimer(): Promise<void>
   getPauseState(): Promise<PauseState>
   stopTimer(): Promise<Entry | null>

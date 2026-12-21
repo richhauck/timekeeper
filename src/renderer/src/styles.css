@@ -492,6 +492,21 @@ button:disabled {
   color: var(--text);
 }
 
+.icon-btn.play {
+  border: 1px solid var(--input-border);
+}
+
+.icon-btn.play svg {
+  width: 12px;
+  height: 12px;
+}
+
+.icon-btn.play:hover {
+  border-color: var(--start-btn);
+  background: var(--start-btn);
+  color: #fff;
+}
+
 .icon-btn.del:hover {
   background: var(--danger-soft);
   color: var(--danger);

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../src/main/db'
 import { IdleMonitor } from '../src/main/idle'
-import { applyIdleChoice, lastSeenForRecovery, recordHeartbeat } from '../src/main/session'
+import { applyIdleChoice, lastSeenForRecovery, PauseTracker, recordHeartbeat } from '../src/main/session'
 import { DEFAULT_SETTINGS, type Entry, type IdlePrompt } from '@shared/types'
 
 const WASM = path.resolve('node_modules/sql.js/dist/sql-wasm.wasm')
@@ -150,6 +150,84 @@ describe('applyIdleChoice: discard and stop', () => {
     applyIdleChoice(store, 'discard-stop', promptFor(e, '2026-10-31T13:00:10.000Z'), NOW)
     expect(allEntries()).toHaveLength(0)
     expect(store.getRunning()).toBeNull()
+  })
+})
+
+describe('continuing a finished entry', () => {
+  let e: Entry
+  let pauses: PauseTracker
+  // One finished hour, picked back up at RETURNED.
+  beforeEach(() => {
+    e = startAt()
+    store.stopTimer(IDLE_SINCE)
+    pauses = new PauseTracker(store)
+    pauses.continueEntry(e.id, RETURNED)
+  })
+
+  it('shows the entry on the clock and adds the time to it on stop', () => {
+    expect(store.getRunning()).toMatchObject({ projectId, description: 'Wireframes', tagIds: [tagId] })
+    expect(pauses.state().carriedSeconds).toBe(3600)
+    expect(store.stopTimer('2026-10-31T14:50:00.000Z')?.id).toBe(e.id)
+    expect(allEntries()).toHaveLength(1)
+    expect(store.entry(e.id)).toMatchObject({ start: START, end: '2026-10-31T14:30:00.000Z' })
+  })
+
+  it('keeps adding to the same entry across pause and resume', () => {
+    pauses.pause('2026-10-31T14:30:00.000Z')
+    expect(pauses.state().carriedSeconds).toBe(70 * 60)
+    pauses.resume({ projectId, description: 'Edited', tagIds: [] }, '2026-10-31T15:00:00.000Z')
+    expect(pauses.state().carriedSeconds).toBe(70 * 60)
+    store.stopTimer('2026-10-31T15:05:00.000Z')
+    expect(allEntries()).toHaveLength(1)
+    expect(store.entry(e.id)).toMatchObject({ end: '2026-10-31T14:15:00.000Z', description: 'Edited', tagIds: [] })
+  })
+
+  it('adds the time when another timer takes over', () => {
+    const other = startAt('2026-10-31T14:30:00.000Z')
+    expect(store.entry(e.id)?.end).toBe('2026-10-31T14:10:00.000Z')
+    expect(allEntries().map((x) => x.id).sort()).toEqual([e.id, other.id])
+  })
+
+  it('does nothing when that entry is already being continued', () => {
+    const running = store.getRunning()!
+    expect(pauses.continueEntry(e.id).id).toBe(running.id)
+    expect(store.entry(e.id)?.end).toBe(IDLE_SINCE)
+  })
+
+  it('keeps details in step whichever side is edited', () => {
+    const running = store.getRunning()!
+    store.updateEntry(running.id, { description: 'From the bar' })
+    expect(store.entry(e.id)?.description).toBe('From the bar')
+    store.updateEntry(e.id, { tagIds: [] })
+    expect(store.getRunning()).toMatchObject({ description: 'From the bar', tagIds: [] })
+  })
+
+  it('discards idle time and goes on adding to the same entry', () => {
+    const running = store.getRunning()!
+    applyIdleChoice(store, 'discard', promptFor(running, '2026-10-31T14:30:00.000Z', '2026-10-31T15:00:00.000Z'), new Date('2026-10-31T15:00:00.000Z'))
+    expect(pauses.state().carriedSeconds).toBe(70 * 60)
+    store.stopTimer('2026-10-31T15:10:00.000Z')
+    expect(allEntries()).toHaveLength(1)
+    expect(store.entry(e.id)?.end).toBe('2026-10-31T14:20:00.000Z')
+  })
+
+  it('still adds to the entry after the app restarts', async () => {
+    store.close()
+    store = await Store.open(file, WASM)
+    expect(new PauseTracker(store).state().carriedSeconds).toBe(3600)
+    store.stopTimer('2026-10-31T14:30:00.000Z')
+    expect(allEntries()).toHaveLength(1)
+    expect(store.entry(e.id)?.end).toBe('2026-10-31T14:10:00.000Z')
+  })
+
+  it('keeps the new time as its own entry if the original is deleted', () => {
+    store.deleteEntry(e.id)
+    store.stopTimer('2026-10-31T14:30:00.000Z')
+    expect(allEntries()).toMatchObject([{ start: RETURNED, end: '2026-10-31T14:30:00.000Z' }])
+  })
+
+  it('rejects an entry that was deleted', () => {
+    expect(() => pauses.continueEntry(999)).toThrow('no longer exists')
   })
 })
 
