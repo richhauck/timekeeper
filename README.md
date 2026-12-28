@@ -1,4 +1,8 @@
-# Timekeeper
+<p align="center">
+  <img src="resources/icon.svg" alt="Timekeeper icon" width="128" height="128">
+</p>
+
+<h1 align="center">Timekeeper</h1>
 
 A cross-platform desktop app (Windows, macOS, Linux) for tracking work time against project codes.
 
