@@ -296,3 +296,54 @@ test('the play button on a past entry adds time to it', async ({ launch }) => {
   expect(Date.parse(entries[0].end!)).toBeGreaterThan(Date.parse(todayAt(9, 45)))
   await expect(row).toHaveCount(1)
 })
+
+test('the play button on a past entry becomes a stop button while it runs', async ({ launch }) => {
+  const t = await launch()
+  const { page } = t
+  const projectId = await seedProject(t)
+  await page.evaluate(
+    async ([projectId, start, mid, end]) => {
+      const { api } = window as unknown as WithApi
+      await api.createEntry({ projectId, description: 'Client call', start, end: mid, tagIds: [] })
+      await api.createEntry({ projectId, description: 'Planning', start: mid, end, tagIds: [] })
+    },
+    [projectId, todayAt(9, 0), todayAt(9, 45), todayAt(10, 0)] as const
+  )
+  await nav(page, 'Timer').click()
+  const list = page.getByRole('region', { name: 'Latest entries' })
+  const timer = page.getByRole('region', { name: 'Timer' })
+  const call = list.locator('.table-row', { hasText: 'Client call' })
+  const planning = list.locator('.table-row', { hasText: 'Planning' })
+  const play = (row: typeof call) => row.getByRole('button', { name: 'Resume entry' })
+  const stop = (row: typeof call) => row.getByRole('button', { name: 'Stop timer' })
+  const topStop = timer.getByRole('button', { name: 'Stop' })
+
+  await play(call).click()
+  await expect(stop(call)).toBeVisible()
+  await expect(topStop).toBeVisible()
+  await expect(play(planning)).toBeVisible()
+  const bg = (el: Element) => getComputedStyle(el).backgroundColor
+  expect(await stop(call).evaluate(bg)).toBe(await topStop.evaluate(bg))
+
+  // Stopping from the row stops and clears the timer at the top.
+  await stop(call).click()
+  await expect(play(call)).toBeVisible()
+  await expect(timer.getByRole('button', { name: 'Start' })).toBeVisible()
+  await expect(topStop).toHaveCount(0)
+  await expect(timer.getByLabel('What are you working on?')).toHaveValue('')
+
+  // Resuming another entry moves the stop button to it.
+  await play(call).click()
+  await expect(stop(call)).toBeVisible()
+  await play(planning).click()
+  await expect(stop(planning)).toBeVisible()
+  await expect(play(call)).toBeVisible()
+
+  // Pausing or stopping at the top turns it back into a play button.
+  await timer.getByRole('button', { name: 'Pause' }).click()
+  await expect(play(planning)).toBeVisible()
+  await timer.getByRole('button', { name: 'Resume' }).click()
+  await expect(stop(planning)).toBeVisible()
+  await topStop.click()
+  await expect(play(planning)).toBeVisible()
+})

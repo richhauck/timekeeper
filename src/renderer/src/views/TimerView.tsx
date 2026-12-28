@@ -47,13 +47,17 @@ function TimerBar() {
   const [addingProject, setAddingProject] = useState(false)
   const runningId = running?.id ?? null
 
-  // Mirror the running or paused entry; when idle, default to the most recently used project.
+  // Mirror the running or paused entry, and clear its details once it stops, wherever
+  // it was stopped from. When idle, default to the most recently used project.
   useEffect(() => {
     const current = running ?? paused
     if (current) {
       setProjectId(current.projectId)
       setDescription(current.description)
       setTags(current.tagIds.map((id) => tagById.get(id)?.name).filter((n): n is string => !!n))
+    } else {
+      setDescription('')
+      setTags([])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runningId, running?.projectId, running?.description, running?.tagIds.join(','), paused?.entryId])
@@ -98,12 +102,7 @@ function TimerBar() {
       await window.api.startTimer({ projectId, description, tagIds, resume: !!paused })
     })
 
-  const stop = () =>
-    run(async () => {
-      await window.api.stopTimer()
-      setDescription('')
-      setTags([])
-    })
+  const stop = () => run(() => window.api.stopTimer())
 
   const elapsed = pause.carriedSeconds + (running ? entrySeconds(running.start, null, now) : 0)
   const project = projectId != null ? catalog.projects.find((p) => p.id === projectId) : undefined
@@ -392,6 +391,14 @@ function EntriesSection() {
     }
   }
 
+  const stop = async () => {
+    try {
+      await window.api.stopTimer()
+    } catch (err) {
+      toast(errorMessage(err), { error: true })
+    }
+  }
+
   const addManual = async () => {
     const projectId = finished[0]?.projectId ?? running?.projectId ?? catalog.projects.find((p) => !p.archived)?.id
     if (projectId == null) {
@@ -513,7 +520,16 @@ function EntriesSection() {
             <span />
           </div>
           {sorted.map((e) => (
-            <EntryRow key={e.id} entry={e} order={order} gridCols={gridCols} onResume={() => resume(e)} onDelete={() => remove(e)} />
+            <EntryRow
+              key={e.id}
+              entry={e}
+              order={order}
+              gridCols={gridCols}
+              active={running?.continuesId === e.id}
+              onResume={() => resume(e)}
+              onStop={stop}
+              onDelete={() => remove(e)}
+            />
           ))}
           {finished.length === 0 && (
             <p className="empty" style={{ margin: 0 }}>
@@ -533,7 +549,18 @@ function EntriesSection() {
   )
 }
 
-function EntryRow({ entry, order, gridCols, onResume, onDelete }: { entry: Entry; order: ColKey[]; gridCols: string; onResume(): void; onDelete(): void }) {
+type EntryRowProps = {
+  entry: Entry
+  order: ColKey[]
+  gridCols: string
+  /** The running timer is adding time to this entry. */
+  active: boolean
+  onResume(): void
+  onStop(): void
+  onDelete(): void
+}
+
+function EntryRow({ entry, order, gridCols, active, onResume, onStop, onDelete }: EntryRowProps) {
   const { settings, catalog, tagById, projectById, clientById } = useData()
   const toast = useToast()
   const [date, setDate] = useState(dateKey(new Date(entry.start)))
@@ -661,8 +688,14 @@ function EntryRow({ entry, order, gridCols, onResume, onDelete }: { entry: Entry
           {cell(k)}
         </div>
       ))}
-      <button type="button" className="icon-btn play" aria-label="Resume entry" title="Resume entry" onClick={onResume}>
-        <PlayIcon />
+      <button
+        type="button"
+        className={`icon-btn ${active ? 'stop' : 'play'}`}
+        aria-label={active ? 'Stop timer' : 'Resume entry'}
+        title={active ? 'Stop timer' : 'Resume entry'}
+        onClick={active ? onStop : onResume}
+      >
+        {active ? <StopIcon /> : <PlayIcon />}
       </button>
       <button type="button" className="icon-btn del" aria-label="Delete entry" title="Delete entry" onClick={onDelete}>
         <TrashIcon />
