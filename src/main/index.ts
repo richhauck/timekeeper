@@ -93,6 +93,7 @@ async function start(): Promise<void> {
   // last heartbeat before the new heartbeat below overwrites it.
   const lastSeen = lastSeenForRecovery(store)
 
+  setupAboutPanel()
   registerIpc()
   setupIdle()
   createTray()
@@ -100,6 +101,20 @@ async function start(): Promise<void> {
   startHeartbeat()
 
   if (lastSeen) idle.recoverFromGap(lastSeen)
+}
+
+/** The native About window, which otherwise shows Electron's own name, version and icon. */
+function setupAboutPanel(): void {
+  const description = 'Track work time against project codes, with idle detection, reports and Excel export.'
+  app.setAboutPanelOptions({
+    applicationName: 'Timekeeper',
+    applicationVersion: app.getVersion(),
+    version: '', // macOS build number; blank so the version isn't shown twice
+    copyright: 'Copyright © 2026 Hauck Interactive, Inc.',
+    credits: description, // macOS and Windows
+    website: 'https://hauckinteractive.com', // Linux
+    iconPath: resource('icon.png') // Windows and Linux; macOS uses the bundle's (see scripts/dev-icon.mjs)
+  })
 }
 
 app.on('before-quit', () => {
